@@ -4,7 +4,7 @@ import CartItem from "@/components/CartItem";
 import PaymentMethodPanel from "@/components/PaymentMethodPanel";
 import type { CartItem as CartItemType, Order } from "@tessellatepos/sdk";
 import { PluginUIMountPoint } from "@tessellatepos/plugin-sdk";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { ArrowLeft } from "lucide-react";
 import { Logger } from "tslog";
@@ -45,6 +45,16 @@ export default function CartPage() {
         [setCompletedOrder, clearCart, navigate],
     );
 
+    // A retry of the same cart reuses its key, so the server returns the first
+    // order instead of making a second; a changed cart gets a fresh key.
+    const lastKey = useRef<{ body: string; key: string } | null>(null);
+    const keyFor = (body: string) => {
+        if (lastKey.current?.body !== body) {
+            lastKey.current = { body, key: uuid() };
+        }
+        return lastKey.current.key;
+    };
+
     const createOrder = useCallback(async () => {
         if (cart.getItems().length === 0) {
             setError(true);
@@ -61,19 +71,21 @@ export default function CartPage() {
             lineItems: cart.getItems(),
             locationId,
             discounts,
-            //TODO remove development reference/indempotency key
-            referenceId: uuid(),
             source: {
                 name: `Tessellate POS - From Device:${deviceId}`,
             },
         };
+        const body = JSON.stringify(order, (_, v) =>
+            typeof v === "bigint" ? v.toString() : v,
+        );
         try {
             const response = await apiFetch(`/api/v1/orders/create`, {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(order, (_, v) =>
-                    typeof v === "bigint" ? v.toString() : v,
-                ),
+                headers: {
+                    "Content-Type": "application/json",
+                    "Idempotency-Key": keyFor(body),
+                },
+                body,
             });
 
             if (response.status != 200) {
