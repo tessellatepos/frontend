@@ -104,6 +104,9 @@ export default function Login() {
             const { error: authError } = await authClient.signIn.social({
                 provider: provider.id,
                 callbackURL,
+                // Without this, a refused login ends on the server's own
+                // /api/v1/auth/error page instead of back here.
+                errorCallbackURL: callbackURL,
             });
             if (authError)
                 setError(`Could not start sign-in with ${provider.label}.`);

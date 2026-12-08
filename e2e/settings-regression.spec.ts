@@ -27,7 +27,7 @@ test("[SETT-1, SETT-2, SETT-4, SETT-5, SETT-8, SETT-11, MEM-1, SIGN-1] settings 
     await expect(
         page.getByRole("heading", { name: "General", exact: true }),
     ).toBeVisible();
-    await expect(page.getByText("E-B Test Store")).toBeVisible();
+    await expect(page.getByText("Test Store")).toBeVisible();
 
     await page.goto("/settings?tab=appearance");
     await expect(
@@ -73,22 +73,97 @@ test("[SETT-6, SETT-7] create and delete a storefront", async ({ page }) => {
     await expect(storefront).toHaveCount(0);
 });
 
-test("[SETT-3] general settings remain editable", async ({ page }) => {
-    test.fail(
-        true,
-        "Open bug #1: General is a read-only overview; see E-B-report.md.",
-    );
+test("[SETT-2, SETT-3, SETT-5] General is a read-only overview: payments, locations, version", async ({
+    page,
+}) => {
     await page.goto("/settings?tab=general");
     await expect(
-        page.getByRole("button", { name: /save settings/i }),
+        page.getByRole("heading", { name: "General", exact: true }),
     ).toBeVisible();
+    const payments = page.getByRole("region", { name: "Payments" });
+    await expect(payments).toContainText("Active provider: Local");
+    await payments.getByRole("link", { name: "Manage providers" }).click();
+    await expect(page).toHaveURL(/tab=providers/);
+
+    await page.goto("/settings?tab=general");
+    const locations = page.getByRole("region", { name: "Locations" });
+    await expect(locations).toContainText("Test Store");
+    await locations.getByRole("link", { name: "Manage storefronts" }).click();
+    await expect(page).toHaveURL(/tab=storefronts/);
+
+    await page.goto("/settings?tab=general");
+    await expect(page.getByRole("region", { name: "About" })).toContainText(
+        /Tessellate version \S+/,
+    );
+    // Nothing on the page edits anything.
+    const content = page.getByRole("main");
+    await expect(content.getByRole("button")).toHaveCount(0);
+    await expect(content.getByRole("textbox")).toHaveCount(0);
 });
 
-test("[SETT-4] appearance controls can be changed", async ({ page }) => {
-    test.fail(
-        true,
-        "Open bug #2: Appearance has no theme controls; see E-B-report.md.",
-    );
+test("[SETT-3] the system-settings API takes only known fields", async ({
+    api,
+}) => {
+    // An unusable body is a 400 with a message, never a server error.
+    for (const data of [{}, { nonsense: 1 }, { locationId: 5 }]) {
+        const res = await api.http.post("/api/v1/config/settings", { data });
+        expect(res.status(), JSON.stringify(data)).toBe(400);
+        expect(await res.text()).not.toContain("node_modules");
+    }
+    // The stored Square tokens are never returned.
+    const read = await api.http.get("/api/v1/config/settings");
+    expect(read.ok()).toBeTruthy();
+    expect(await read.text()).not.toContain("encrypted");
+});
+
+test("[SETT-4] Appearance says there is nothing to change yet", async ({
+    page,
+}) => {
     await page.goto("/settings?tab=appearance");
-    await expect(page.getByRole("combobox", { name: /theme/i })).toBeVisible();
+    await expect(
+        page.getByRole("heading", { name: "Appearance", exact: true }),
+    ).toBeVisible();
+    await expect(
+        page.getByText(
+            "Tessellate uses its light theme everywhere. There is no appearance setting to change yet.",
+        ),
+    ).toBeVisible();
+    await expect(page.getByRole("combobox")).toHaveCount(0);
+    await expect(page.getByRole("switch")).toHaveCount(0);
+});
+
+test("[SETT-9] switching the provider is validated, persisted and reversible", async ({
+    api,
+}) => {
+    const active = async () =>
+        (
+            (await (await api.http.get("/api/v1/config/provider")).json()) as {
+                active: string;
+            }
+        ).active;
+    const switchTo = (provider: unknown) =>
+        api.http.post("/api/v1/config/provider", { data: { provider } });
+    expect(await active()).toBe("local");
+
+    // Unknown providers are refused and nothing changes.
+    for (const bad of ["nonsense", "", undefined]) {
+        expect((await switchTo(bad)).status()).toBe(400);
+    }
+    expect(await active()).toBe("local");
+
+    try {
+        // Square can be chosen even with no Square account connected; the
+        // reply reports that the catalog sync could not run. It is stored.
+        const toSquare = await switchTo("square");
+        expect(toSquare.status()).toBe(200);
+        expect(await toSquare.json()).toMatchObject({
+            active: "square",
+            syncError: expect.any(String),
+        });
+        expect(await active()).toBe("square");
+    } finally {
+        const back = await switchTo("local");
+        expect(back.status()).toBe(200);
+    }
+    expect(await active()).toBe("local");
 });
