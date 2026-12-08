@@ -84,6 +84,10 @@ function remember(userId: string, locationId: string): void {
     }
 }
 
+// Monotonic token incremented on every load or location change so late
+// responses from superseded loads never overwrite newer state.
+let loadSeq = 0;
+
 // Orders live here, not in the cart/order stores, which belong to the till.
 export const useDashboardStore = create<DashboardState>((set, get) => ({
     summary: null,
@@ -91,18 +95,24 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
     locationId: "",
     hasInvitedUser: null,
     status: "idle",
-    restoreLocation: (userId) => set({ locationId: remembered(userId) }),
+    restoreLocation: (userId) => {
+        loadSeq += 1;
+        set({ locationId: remembered(userId) });
+    },
     setLocation: (userId, locationId) => {
+        loadSeq += 1;
         remember(userId, locationId);
         set({ locationId });
     },
     load: async (canListUsers) => {
+        const seq = ++loadSeq;
         set({ status: "loading" });
         try {
             const locationsRes = await apiFetch("/api/v1/locations");
             const locations = locationsRes.ok
                 ? ((await locationsRes.json()) as DashboardLocation[])
                 : [];
+            if (seq !== loadSeq) return;
             // A remembered location that no longer exists falls back to all.
             let { locationId } = get();
             if (locationId && !locations.some((l) => l.id === locationId)) {
@@ -115,6 +125,7 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
                 apiFetch(`/api/v1/dashboard/summary${query}`),
                 canListUsers ? apiFetch("/api/v1/users?limit=2") : null,
             ]);
+            if (seq !== loadSeq) return;
             if (!summaryRes.ok) throw new Error(`summary ${summaryRes.status}`);
             const summary = (await summaryRes.json()) as DashboardSummary;
             let hasInvitedUser: boolean | null = null;
@@ -124,6 +135,7 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
                 };
                 hasInvitedUser = users.length > 1;
             }
+            if (seq !== loadSeq) return;
             set({
                 summary,
                 locations,
@@ -132,6 +144,7 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
                 status: "idle",
             });
         } catch (err) {
+            if (seq !== loadSeq) return;
             console.error("Loading the dashboard failed", err);
             set({ status: "error" });
         }

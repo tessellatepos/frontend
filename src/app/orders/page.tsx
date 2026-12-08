@@ -191,6 +191,7 @@ export default function OnlineOrders() {
                             <td className="p-2">
                                 <Link
                                     to={`/orders/${encodeURIComponent(orderKey(o))}`}
+                                    state={{ from: "/orders" }}
                                     className="underline">
                                     {shortReference(orderKey(o))}
                                 </Link>

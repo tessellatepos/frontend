@@ -399,7 +399,7 @@ test.describe("physical transactions paging and links", () => {
         await rowFor(page, cashOrders[0]).getByRole("link").click();
         await expect(page).toHaveURL(new RegExp(`/orders/${cashOrders[0]}$`));
         await expect(page.getByRole("heading", { level: 1 })).toContainText(
-            cashOrders[0],
+            `Transaction ${cashOrders[0]}`,
         );
         const detail = (name: string) =>
             page
@@ -411,6 +411,10 @@ test.describe("physical transactions paging and links", () => {
         await expect(detail("Source")).toContainText(
             `From Device:${terminal.id}`,
         );
+        const back = page.getByRole("link", { name: "Back to transactions" });
+        await expect(back).toBeVisible();
+        await back.click();
+        await expect(page).toHaveURL(/\/transactions$/);
     });
 
     test("[TX-9] a cashier sees the order reference but no link to a page they cannot open", async ({

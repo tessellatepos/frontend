@@ -26,6 +26,10 @@ export default defineConfig({
         },
     },
     server: {
+        // Let the backend own CORS headers and OPTIONS preflights for proxied
+        // routes like /gateway/v1/* instead of Vite's dev CORS middleware
+        // answering OPTIONS 204 before the proxy runs.
+        cors: false,
         proxy: {
             "/api": backend,
             // Plugin page navigations are SPA routes; API and asset requests

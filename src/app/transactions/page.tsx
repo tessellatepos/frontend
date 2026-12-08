@@ -315,6 +315,7 @@ export default function PhysicalTransactions() {
                                     {canOpenOrders ? (
                                         <Link
                                             to={`/orders/${encodeURIComponent(key)}`}
+                                            state={{ from: "/transactions" }}
                                             className="underline">
                                             {shortOrderRef(key)}
                                         </Link>
