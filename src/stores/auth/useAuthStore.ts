@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { authClient } from "@/utils/authClient.ts";
 import { apiFetch, onSessionLost } from "@/utils/apiFetch.ts";
+import { useOrdersStore } from "@/stores/order/useOrdersStore.ts";
 
 export type Role = "owner" | "manager" | "cashier" | "viewer";
 
@@ -82,6 +83,7 @@ export const useAuthStore = create<AuthState>((set) => ({
             set({ signOutError: "Couldn't sign you out. Try again." });
             return false;
         }
+        useOrdersStore.getState().clearCompletedOrder();
         set({ status: "signed-out", user: null });
         return true;
     },
@@ -90,6 +92,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 // A 401 on an internal call means the session is gone: drop the identity and
 // send the user to /login, remembering where they were.
 onSessionLost(() => {
+    useOrdersStore.getState().clearCompletedOrder();
     useAuthStore.setState({ status: "signed-out", user: null });
     const { pathname, search } = window.location;
     if (pathname === "/login" || pathname === "/setup") return;

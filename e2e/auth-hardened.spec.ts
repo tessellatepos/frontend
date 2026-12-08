@@ -5,7 +5,7 @@ import { HARDENED_URL } from "./helpers/eb.ts";
 
 /**
  * These flows need a backend configured differently from the shared one:
- * ALLOWED_HOSTS=localhost and auth rate limiting on. `scripts/e2e-b.sh
+ * ALLOWED_HOSTS=localhost and auth rate limiting on. `e2e/scripts/e2e-ci.sh
  * hardened` starts it on :3112 with its own Vite (:5212) and database.
  */
 const HARDENED_UI = process.env.E2E_HARDENED_UI ?? "http://localhost:5212";

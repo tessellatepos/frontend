@@ -11,7 +11,7 @@ export const E2E = {
     },
     /**
      * Optional shell command run once before the suite to reset the database
-     * and restart the backend, e.g. `bash ../../scripts/reset-and-restart.sh`.
+     * and restart the backend, e.g. `bash ../../scripts/reset-and-restart.sh` (a harness script).
      * Unset: the suite runs against whatever state the stack is in.
      */
     resetCmd: process.env.E2E_RESET_CMD ?? "",

@@ -1,0 +1,28 @@
+# Workspace file for CI and for running the e2e suite from separate checkouts of the repos.
+# Copy it to pnpm-workspace.yaml in the folder that holds the checkouts, next to ./frontend, ./backend,
+# ./sdk, ./plugin-sdk and ./plugin (the example plugin repo), then run `pnpm install` there.
+# It makes the frontend and the backend use the sdk and plugin-sdk checkouts instead of the published
+# packages (which lag behind), the same as the monorepo root and the local harness do.
+linkWorkspacePackages: true
+
+packages:
+    - frontend
+    - backend
+    - sdk
+    - plugin-sdk
+    - plugin
+    - plugin/signin-example
+
+overrides:
+    "@tessellatepos/sdk": workspace:*
+    "@tessellatepos/plugin-sdk": workspace:*
+
+allowBuilds:
+    "@scarf/scarf": false
+    esbuild: true
+    unrs-resolver: true
+    "@parcel/watcher": false
+    dotenv: false
+
+minimumReleaseAgeExclude:
+    - "@tessellatepos/*"

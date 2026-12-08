@@ -5,12 +5,13 @@ import { test, expect, type Page } from "@playwright/test";
 import { E2E } from "./env.ts";
 
 const SCREENSHOT_DIR = process.env.J1_SCREENSHOT_DIR ?? "";
+// e2e/scripts/e2e-ci.sh sets both; run by hand, they default to the same script
+// (it restarts the backend of the phase it last started).
+const CI_SCRIPT = path.join(import.meta.dirname, "scripts", "e2e-ci.sh");
 const RESTART_BACKEND_CMD =
-    process.env.J1_RESTART_BACKEND_CMD ??
-    "bash /home/travis/Documents/git/app-combine/scripts/e2e-j1.sh restart-backend";
+    process.env.J1_RESTART_BACKEND_CMD ?? `bash ${CI_SCRIPT} restart-backend`;
 const INSTALL_PLUGIN_CMD =
-    process.env.J1_INSTALL_PLUGIN_CMD ??
-    "bash /home/travis/Documents/git/app-combine/scripts/install-plugin-example.sh";
+    process.env.J1_INSTALL_PLUGIN_CMD ?? `bash ${CI_SCRIPT} install-plugin`;
 
 async function snap(page: Page, filename: string) {
     if (!SCREENSHOT_DIR) return;

@@ -37,9 +37,64 @@ function parseChangeDueCents(value: unknown): bigint | null {
 }
 
 /**
- * Persists the completed receipt in sessionStorage so reloading
+ * Keeps only the display fields needed by ReceiptPage and RECEIPT_EXTRA plugins
+ * so customer IDs and card/tender metadata (last4, expiry, paymentId) are never
+ * written to sessionStorage on a shared till.
+ */
+export function sanitizeOrderForReceipt(order: Order): Order {
+    return {
+        ...(order.id !== undefined ? { id: order.id } : {}),
+        ...(order.referenceId !== undefined
+            ? { referenceId: order.referenceId }
+            : {}),
+        locationId: order.locationId,
+        discounts: [],
+        ...(order.lineItems
+            ? {
+                  lineItems: order.lineItems.map((item) => ({
+                      ...(item.itemId !== undefined
+                          ? { itemId: item.itemId }
+                          : {}),
+                      ...(item.name !== undefined ? { name: item.name } : {}),
+                      ...(item.parent
+                          ? {
+                                parent: {
+                                    id: item.parent.id,
+                                    name: item.parent.name,
+                                },
+                            }
+                          : {}),
+                      ...(item.quantity !== undefined
+                          ? { quantity: item.quantity }
+                          : {}),
+                      ...(item.priceMoney !== undefined
+                          ? { priceMoney: item.priceMoney }
+                          : {}),
+                  })),
+              }
+            : {}),
+        ...(order.netAmount
+            ? {
+                  netAmount: {
+                      ...(order.netAmount.totalMoney !== undefined
+                          ? { totalMoney: order.netAmount.totalMoney }
+                          : {}),
+                      ...(order.netAmount.taxMoney !== undefined
+                          ? { taxMoney: order.netAmount.taxMoney }
+                          : {}),
+                  },
+              }
+            : {}),
+        ...(order.totalMoney !== undefined
+            ? { totalMoney: order.totalMoney }
+            : {}),
+    };
+}
+
+/**
+ * Persists a minimized receipt snapshot in sessionStorage so reloading
  * `/storefront/receipt` keeps the order visible until the cashier starts a
- * new order.
+ * new order, returns to the storefront, or signs out.
  */
 export function saveReceiptSnapshot(
     snapshot: ReceiptSnapshot,
@@ -47,9 +102,14 @@ export function saveReceiptSnapshot(
 ): void {
     if (!storage) return;
     try {
+        const sanitized: ReceiptSnapshot = {
+            completedOrder: sanitizeOrderForReceipt(snapshot.completedOrder),
+            paymentMethod: snapshot.paymentMethod,
+            changeDueCents: snapshot.changeDueCents,
+        };
         storage.setItem(
             RECEIPT_STORAGE_KEY,
-            JSON.stringify(snapshot, bigintReplacer),
+            JSON.stringify(sanitized, bigintReplacer),
         );
     } catch {
         // Storage can be unavailable or full (private mode, blocked site data).

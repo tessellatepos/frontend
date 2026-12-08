@@ -24,3 +24,4 @@ jobs:
             - run: pnpm install --frozen-lockfile --ignore-scripts '--config.minimumReleaseAgeExclude=@tessellatepos/*'
             - run: pnpm lint
             - run: pnpm run build
+            - run: pnpm test:unit
