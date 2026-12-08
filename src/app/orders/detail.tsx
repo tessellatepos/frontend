@@ -13,6 +13,7 @@ import {
     type Attempt,
     failureMessage,
     getCustomer,
+    cancelOrder,
     getOnlineOrder,
     type OrderDetail,
 } from "./api.ts";
@@ -28,7 +29,11 @@ export default function OnlineOrderDetail() {
     const location = useLocation();
     const from = (location.state as { from?: string } | null)?.from;
     const role = useAuthStore((s) => s.user?.role);
-    const canWrite = roleHasScope(role, "payments:write");
+    // Invoicing is manager-level (payments:read); cancelling an unpaid order
+    // is open to anyone who can write orders.
+    const canWrite = roleHasScope(role, "payments:read");
+    const canCancelOrder = roleHasScope(role, "orders:write");
+    const [cancelingOrder, setCancelingOrder] = useState(false);
     const [order, setOrder] = useState<OrderDetail | null>(null);
     const [customer, setCustomer] = useState("");
     const [error, setError] = useState("");
@@ -87,6 +92,25 @@ export default function OnlineOrderDetail() {
     const livePayment = order.payments.some((p) =>
         ["created", "draft", "sent", "viewed", "overdue"].includes(p.status),
     );
+    const orderCancellable =
+        canCancelOrder &&
+        order.state === "OPEN" &&
+        order.payment_status !== "paid" &&
+        order.payment_status !== "refunded" &&
+        !invoiceOpen &&
+        !livePayment;
+    const onCancelOrder = async () => {
+        if (!window.confirm("Cancel this unpaid order?")) return;
+        setCancelingOrder(true);
+        try {
+            await cancelOrder(order.referenceId ?? order.id ?? orderId);
+            reload();
+        } catch (err) {
+            setError(failureMessage(err));
+        } finally {
+            setCancelingOrder(false);
+        }
+    };
     const canInvoice =
         canWrite &&
         order.state === "OPEN" &&
@@ -107,8 +131,16 @@ export default function OnlineOrderDetail() {
                         {order.referenceId ?? order.id}
                     </code>
                 </h1>
-                <span className="text-lg">
+                <span className="flex items-center gap-3 text-lg">
                     {statusLabel(order.payment_status)}
+                    {orderCancellable && (
+                        <Button
+                            variant="outline"
+                            disabled={cancelingOrder}
+                            onClick={() => void onCancelOrder()}>
+                            Cancel order
+                        </Button>
+                    )}
                 </span>
             </div>
             {error && (
