@@ -13,8 +13,8 @@ export interface HostPluginApiClientOptions {
 
 /**
  * Creates a PluginApiClient scoped to a single plugin that forwards the paired
- * till's device token as Bearer auth only to our backend's
- * `/plugins/<pluginName>/api/...` routes and sends cookies
+ * till's device token as Bearer auth to our backend's
+ * `/plugins/<pluginName>/...` routes (never the static assets) and sends cookies
  * (`credentials: "include"`) so staff browser sessions keep working.
  */
 export function createHostPluginApiClient(
@@ -90,12 +90,15 @@ export function createHostPluginApiClient(
             if (body !== undefined) {
                 headers["Content-Type"] = "application/json";
             }
-            const apiPrefix = `/plugins/${pluginName}/api`;
-            const isPluginApiRoute =
-                url.origin === baseOrigin &&
-                (url.pathname === apiPrefix ||
-                    url.pathname.startsWith(`${apiPrefix}/`));
-            const token = isPluginApiRoute ? getAuthToken?.() : null;
+            // Every same-origin /plugins/<name>/ route is the plugin's own
+            // backend (legacy routes outside /api/ included); only the static
+            // assets are public and get no token.
+            const assetsPrefix = `/plugins/${pluginName}/assets`;
+            const isAsset =
+                url.pathname === assetsPrefix ||
+                url.pathname.startsWith(`${assetsPrefix}/`);
+            const sendToken = url.origin === baseOrigin && !isAsset;
+            const token = sendToken ? getAuthToken?.() : null;
             if (token) {
                 headers["Authorization"] = `Bearer ${token}`;
             }
