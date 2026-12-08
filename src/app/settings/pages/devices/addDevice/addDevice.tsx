@@ -55,7 +55,7 @@ export default function AddDevice() {
                 );
                 if (!response.ok) return;
                 const config: IConfigDevice | null = await response.json();
-                if (config?.paired_at) {
+                if (config?.pairedAt) {
                     clearInterval(poll);
                     setDeviceView("list");
                 }
@@ -78,7 +78,7 @@ export default function AddDevice() {
             </div>
             <div>
                 <h1>{deviceConfig?.id}</h1>
-                <h1>{deviceConfig?.pairing_code}</h1>
+                <h1>{deviceConfig?.pairingCode}</h1>
             </div>
         </div>
     );

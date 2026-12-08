@@ -6,6 +6,7 @@ export default [
     index("app/home/page.tsx"),
     route("setup", "app/setup/page.tsx"),
     route("login", "app/login/page.tsx"),
+    route("pair", "app/pair/page.tsx"),
     layout("app/require-auth.tsx", [
         layout("app/layout/AppLayout.tsx", [
             route("dashboard", "app/dashboard/page.tsx"),
