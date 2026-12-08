@@ -322,4 +322,47 @@ test.describe("Plugins & Multi-Page Mounts (Section 21)", () => {
             page.getByRole("heading", { name: "Dashboard", level: 1 }),
         ).toBeVisible();
     });
+
+    test("[PLG-14] a plugin's AUTH_METHOD mount shows on the login page (signin-example PIN pad)", async ({
+        api,
+        browser,
+    }) => {
+        // The PIN pad draws nothing until the owner enables the method.
+        const PIN_METHOD = "/api/v1/auth-providers/signin-example-pin";
+        const enable = await api.http.put(PIN_METHOD, {
+            data: { enabled: true },
+        });
+        expect(enable.ok()).toBeTruthy();
+        const context = await browser.newContext({
+            baseURL: E2E.baseURL,
+            storageState: { cookies: [], origins: [] },
+        });
+        try {
+            const page = await context.newPage();
+            await page.goto("/login");
+            await expect(
+                page.getByRole("heading", { name: "Sign in" }),
+            ).toBeVisible();
+            // The plugin's form is drawn inside the host's login card.
+            const pad = page.locator('form[data-plugin="signin-example"]');
+            await expect(pad.getByText("Sign in with PIN")).toBeVisible();
+            await expect(pad.getByLabel("PIN")).toBeVisible();
+            await expect(
+                pad.getByRole("button", { name: "Sign in" }),
+            ).toBeDisabled();
+            // The keypad types into the read-only PIN field.
+            for (const key of ["1", "2", "3", "4"]) {
+                await pad
+                    .getByRole("button", { name: key, exact: true })
+                    .click();
+            }
+            await pad.getByPlaceholder("Email").fill("someone@example.com");
+            await expect(
+                pad.getByRole("button", { name: "Sign in" }),
+            ).toBeEnabled();
+        } finally {
+            await context.close();
+            await api.http.put(PIN_METHOD, { data: { enabled: false } });
+        }
+    });
 });

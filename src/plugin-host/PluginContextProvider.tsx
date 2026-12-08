@@ -1,12 +1,11 @@
 import { type ReactNode, useMemo } from "react";
-import {
-    createPluginApiClient,
-    type PluginContext,
-} from "@tessellatepos/plugin-sdk";
+import type { PluginContext } from "@tessellatepos/plugin-sdk";
 import { useCartStore } from "@/stores/cart/useCartStore.ts";
 import { useOrdersStore } from "@/stores/order/useOrdersStore.ts";
 import { useSettingsStore } from "@/stores/settings/useSettingsStore.ts";
+import { getDeviceToken } from "@/utils/apiFetch.ts";
 import { useNavigate } from "react-router";
+import { createHostPluginApiClient } from "./pluginApiClient.ts";
 
 interface Props {
     pluginName: string;
@@ -27,9 +26,10 @@ export function PluginContextProvider({ pluginName, children }: Props) {
 
     const api = useMemo(
         () =>
-            createPluginApiClient(
+            createHostPluginApiClient(
                 backendUrl || window.location.origin,
                 pluginName,
+                { getAuthToken: getDeviceToken },
             ),
         [backendUrl, pluginName],
     );

@@ -1,7 +1,13 @@
 import { create } from "zustand";
 import type { Discount, Order } from "@tessellatepos/sdk";
+import {
+    clearReceiptSnapshot,
+    loadReceiptSnapshot,
+    saveReceiptSnapshot,
+    type PaymentMethod,
+} from "./receiptStorage.ts";
 
-export type PaymentMethod = "CASH" | "TERMINAL" | "MOBILE_READER";
+export type { PaymentMethod };
 
 interface OrdersState {
     discounts: Discount[];
@@ -18,18 +24,28 @@ interface OrdersState {
     clearCompletedOrder: () => void;
 }
 
+const initialReceipt = loadReceiptSnapshot();
+
 export const useOrdersStore = create<OrdersState>((set) => ({
     discounts: [],
     setDiscounts: (discounts) => set({ discounts }),
-    completedOrder: null,
-    paymentMethod: null,
-    changeDueCents: null,
-    setCompletedOrder: (order, paymentMethod, changeDueCents = null) =>
-        set({ completedOrder: order, paymentMethod, changeDueCents }),
-    clearCompletedOrder: () =>
+    completedOrder: initialReceipt?.completedOrder ?? null,
+    paymentMethod: initialReceipt?.paymentMethod ?? null,
+    changeDueCents: initialReceipt?.changeDueCents ?? null,
+    setCompletedOrder: (order, paymentMethod, changeDueCents = null) => {
+        saveReceiptSnapshot({
+            completedOrder: order,
+            paymentMethod,
+            changeDueCents,
+        });
+        set({ completedOrder: order, paymentMethod, changeDueCents });
+    },
+    clearCompletedOrder: () => {
+        clearReceiptSnapshot();
         set({
             completedOrder: null,
             paymentMethod: null,
             changeDueCents: null,
-        }),
+        });
+    },
 }));
