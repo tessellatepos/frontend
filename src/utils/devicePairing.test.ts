@@ -18,7 +18,7 @@ describe("startPairing", () => {
             calls.push(`${init?.method ?? "GET"} ${path}`);
             return Promise.resolve(
                 path.endsWith("/pair-device/")
-                    ? json({ id: "dev1", pairing_code: "ABCD1234" })
+                    ? json({ id: "dev1", pairingCode: "ABCD1234" })
                     : json({ token: "tsd_x", deviceId: "dev1" }),
             );
         });
@@ -39,7 +39,7 @@ describe("startPairing", () => {
             if (init?.body) body = String(init.body);
             return Promise.resolve(
                 path.endsWith("/pair-device/")
-                    ? json({ id: "dev1", pairing_code: "ABCD1234" })
+                    ? json({ id: "dev1", pairingCode: "ABCD1234" })
                     : json({ token: "tsd_x" }),
             );
         });
@@ -68,7 +68,7 @@ describe("startPairing", () => {
             startPairing((path) =>
                 Promise.resolve(
                     path.endsWith("/pair-device/")
-                        ? json({ id: "dev1", pairing_code: "ABCD1234" })
+                        ? json({ id: "dev1", pairingCode: "ABCD1234" })
                         : json({}, 401),
                 ),
             ),

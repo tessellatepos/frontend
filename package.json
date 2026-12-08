@@ -10,7 +10,9 @@
         "lint": "prettier --check . && eslint .",
         "lint:fix": "prettier . --write && eslint . --fix",
         "preview": "vite preview",
-        "prepare": "husky"
+        "prepare": "husky",
+        "test:unit": "node --test $(find src -name '*.test.ts')",
+        "test:e2e": "playwright test -c e2e/playwright.config.ts"
     },
     "lint-staged": {
         "*.{ts,tsx,html}": [
@@ -47,6 +49,7 @@
         "@eslint/js": "^9.39.5",
         "@html-eslint/eslint-plugin": "^0.55.0",
         "@html-eslint/parser": "^0.55.0",
+        "@playwright/test": "1.65.0",
         "@react-router/dev": "^7.13.0",
         "@types/eslint-plugin-jsx-a11y": "^6.10.1",
         "@types/node": "^24.10.9",

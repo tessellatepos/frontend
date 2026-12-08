@@ -1,5 +1,4 @@
 import { Navigate, Outlet, useNavigate } from "react-router";
-import { PluginUIMountPoint } from "@tessellatepos/plugin-sdk";
 import { Puzzle } from "lucide-react";
 import { useAuthStore } from "@/stores/auth/useAuthStore.ts";
 import { usePluginStore } from "@/stores/plugins/pluginStore.ts";
@@ -7,6 +6,7 @@ import { meetsRole, roleHasScope } from "@/utils/scopes.ts";
 import { Spinner } from "@/components/ui/spinner.tsx";
 import { NavItem } from "@/components/NavItem.tsx";
 import { NAV_ENTRIES } from "./nav.ts";
+import { getPluginPageNavigation } from "@/plugin-host/plugin-pages.ts";
 
 /**
  * Shell for the admin side: navigation filtered by what the signed-in role
@@ -43,11 +43,7 @@ export default function AppLayout() {
             (!e.scope || roleHasScope(role, e.scope)) &&
             meetsRole(role, e.minRole),
     );
-    const pluginPages = Object.entries(uiMounts)
-        .filter(([, mounts]) =>
-            mounts.some((m) => m.mount === PluginUIMountPoint.PAGE),
-        )
-        .map(([name]) => name);
+    const pluginPages = getPluginPageNavigation(uiMounts);
 
     return (
         <div className="grid min-h-screen grid-cols-[16rem_1fr]">
@@ -65,13 +61,23 @@ export default function AppLayout() {
                             />
                         </li>
                     ))}
-                    {pluginPages.map((name) => (
-                        <li key={name}>
-                            <NavItem
-                                to={`/plugins/${name}`}
-                                label={name}
-                                icon={Puzzle}
-                            />
+                    {pluginPages.map(({ pluginName, pages }) => (
+                        <li key={pluginName}>
+                            <span className="px-4 py-2 text-sm font-semibold">
+                                {pluginName}
+                            </span>
+                            <ul>
+                                {pages.map((page) => (
+                                    <li key={page.to}>
+                                        <NavItem
+                                            to={page.to}
+                                            label={page.label}
+                                            icon={Puzzle}
+                                            end
+                                        />
+                                    </li>
+                                ))}
+                            </ul>
                         </li>
                     ))}
                 </ul>
