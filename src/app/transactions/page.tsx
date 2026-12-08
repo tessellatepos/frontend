@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { OrderState, TenderType } from "@tessellatepos/sdk";
 import { Button } from "@/components/ui/button.tsx";
@@ -24,6 +24,7 @@ import {
     formatTenderSummary,
     shortOrderRef,
 } from "./format.ts";
+import { LoadMoreGuard } from "./pagination.ts";
 
 const TENDER_OPTIONS: { value: TenderType; label: string }[] = [
     { value: "CASH", label: "Cash" },
@@ -69,8 +70,10 @@ export default function PhysicalTransactions() {
     });
     const [orders, setOrders] = useState<PhysicalOrder[] | null>(null);
     const [cursor, setCursor] = useState<string | null>(null);
+    const [loadingMore, setLoadingMore] = useState(false);
     const [error, setError] = useState("");
     const [attempt, setAttempt] = useState(0);
+    const loadMoreGuard = useRef(new LoadMoreGuard());
 
     const deviceNames = useMemo(
         () => Object.fromEntries((devices ?? []).map((d) => [d.id, d.label])),
@@ -108,6 +111,8 @@ export default function PhysicalTransactions() {
 
     useEffect(() => {
         if (!filters.locationId) return;
+        const guard = loadMoreGuard.current;
+        guard.reset();
         let stale = false;
         void (async () => {
             try {
@@ -115,11 +120,13 @@ export default function PhysicalTransactions() {
                 if (stale) return;
                 setOrders(page.orders);
                 setCursor(page.next_cursor);
+                setLoadingMore(false);
                 setError("");
             } catch (err) {
                 if (stale) return;
                 setOrders([]);
                 setCursor(null);
+                setLoadingMore(false);
                 setError(
                     err instanceof Error
                         ? err.message
@@ -129,25 +136,38 @@ export default function PhysicalTransactions() {
         })();
         return () => {
             stale = true;
+            guard.reset();
         };
     }, [filters, attempt]);
 
     async function loadMore(after: string) {
+        const guard = loadMoreGuard.current;
+        const token = guard.begin();
+        if (token === null) return;
+        setLoadingMore(true);
         try {
             const page = await listPhysicalOrders(filters, after);
+            if (!guard.isCurrent(token)) return;
             setOrders((prev) => [...(prev ?? []), ...page.orders]);
             setCursor(page.next_cursor);
         } catch (err) {
+            if (!guard.isCurrent(token)) return;
             setError(
                 err instanceof Error
                     ? err.message
                     : "Could not load more transactions.",
             );
+        } finally {
+            if (guard.finish(token)) {
+                setLoadingMore(false);
+            }
         }
     }
 
     const setFilter = (change: Partial<PhysicalTransactionFilters>) => {
         setOrders(null);
+        setCursor(null);
+        setLoadingMore(false);
         setFilters((f) => ({ ...f, ...change }));
     };
 
@@ -286,6 +306,8 @@ export default function PhysicalTransactions() {
                         className="underline"
                         onClick={() => {
                             setOrders(null);
+                            setCursor(null);
+                            setLoadingMore(false);
                             setAttempt((n) => n + 1);
                         }}>
                         Retry
@@ -361,8 +383,9 @@ export default function PhysicalTransactions() {
                 <div>
                     <Button
                         variant="outline"
+                        disabled={loadingMore}
                         onClick={() => void loadMore(cursor)}>
-                        Load more
+                        {loadingMore ? "Loading…" : "Load more"}
                     </Button>
                 </div>
             )}

@@ -13,8 +13,8 @@ export default defineConfig([
     globalIgnores([
         ".react-router/*",
         "build/*",
-        "e2e/.report/*",
-        "e2e/.results/*",
+        "e2e/.report*/*",
+        "e2e/.results*/*",
     ]),
     {
         files: ["**/*.{ts,mts,cts,tsx}"],

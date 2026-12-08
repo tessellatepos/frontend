@@ -73,6 +73,7 @@ test("[USR-1, USR-2, USR-3, USR-4, USR-5] create staff, validate, change role, b
         `Password updated for ${name}.`,
     );
 
+    await page.goto("about:blank"); // no signed-out redirect racing the next goto
     await page.context().clearCookies();
     await page.goto("/login");
     await page.getByLabel("Email or username").fill(username);

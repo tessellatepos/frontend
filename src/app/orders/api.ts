@@ -47,6 +47,7 @@ export interface Invoice {
 export interface OnlineOrder {
     id?: string;
     locationId: string;
+    deviceId?: string | null;
     referenceId?: string | null;
     customerId?: string | null;
     source?: { name?: string | null };

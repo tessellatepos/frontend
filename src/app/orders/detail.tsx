@@ -16,7 +16,7 @@ import {
     getOnlineOrder,
     type OrderDetail,
 } from "./api.ts";
-import { customerLabel } from "./format.ts";
+import { customerLabel, isTransactionOrder } from "./format.ts";
 import { CancelInvoiceDialog, CreateInvoiceDialog } from "./InvoiceDialogs.tsx";
 
 const when = (iso: string | null | undefined) =>
@@ -38,9 +38,7 @@ export default function OnlineOrderDetail() {
     const [attempt, setAttempt] = useState(0);
     const reload = () => setAttempt((n) => n + 1);
 
-    const fromTransactions =
-        from === "/transactions" ||
-        (!from && Boolean(order?.source?.name?.startsWith("From Device:")));
+    const fromTransactions = isTransactionOrder(from, order);
     const backTo = fromTransactions ? "/transactions" : "/orders";
     const backLabel = fromTransactions
         ? "Back to transactions"

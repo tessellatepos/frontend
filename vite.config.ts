@@ -26,6 +26,10 @@ export default defineConfig({
         },
     },
     server: {
+        // Playwright writes traces and reports under e2e/. Watching them makes
+        // Vite full-reload every open page whenever a trace file changes,
+        // which hangs or flakes the test that is running.
+        watch: { ignored: ["**/e2e/**"] },
         // Let the backend own CORS headers and OPTIONS preflights for proxied
         // routes like /gateway/v1/* instead of Vite's dev CORS middleware
         // answering OPTIONS 204 before the proxy runs.

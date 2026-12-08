@@ -1,6 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { customerLabel, deliveryNeed, shortReference } from "./format.ts";
+import {
+    customerLabel,
+    deliveryNeed,
+    isTransactionOrder,
+    shortReference,
+} from "./format.ts";
 
 describe("customerLabel", () => {
     it("prefers the name, then company, then email, then id", () => {
@@ -29,5 +34,44 @@ describe("shortReference", () => {
     it("shortens only long references", () => {
         assert.equal(shortReference("abc"), "abc");
         assert.equal(shortReference("0123456789abcdef"), "01234567…");
+    });
+});
+
+describe("isTransactionOrder", () => {
+    it("respects explicit navigation state", () => {
+        assert.equal(isTransactionOrder("/transactions", null), true);
+        assert.equal(
+            isTransactionOrder("/orders", {
+                deviceId: "dev-1",
+                source: { name: "Tessellate POS - From Device:dev-1" },
+            }),
+            false,
+        );
+    });
+
+    it("detects till orders on refresh via deviceId or source name substring", () => {
+        assert.equal(
+            isTransactionOrder(undefined, { deviceId: "dev-1" }),
+            true,
+        );
+        assert.equal(
+            isTransactionOrder(undefined, {
+                source: { name: "Tessellate POS - From Device:dev-1" },
+            }),
+            true,
+        );
+        assert.equal(
+            isTransactionOrder(undefined, {
+                source: { name: "From Device:dev-1" },
+            }),
+            true,
+        );
+        assert.equal(
+            isTransactionOrder(undefined, {
+                source: { name: "Online Store" },
+            }),
+            false,
+        );
+        assert.equal(isTransactionOrder(undefined, null), false);
     });
 });

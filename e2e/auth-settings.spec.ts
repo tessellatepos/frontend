@@ -109,6 +109,7 @@ anonymous(
         // Someone else is not affected.
         await signInThroughForm(page, E2E.admin.username, E2E.admin.password);
         await expect(page).toHaveURL(/\/dashboard$/);
+        await page.goto("about:blank"); // no signed-out redirect racing the next goto
         await page.context().clearCookies();
 
         await signInThroughForm(page, user.username, USER_PASSWORD);
@@ -149,6 +150,9 @@ anonymous(
             await page.getByLabel("Password").fill(E2E.admin.password);
             await page.getByRole("button", { name: "Sign in" }).click();
             await expect(page, path).toHaveURL(landed);
+            // Leave the page before the cookies go: its signed-out redirect
+            // would race the next page.goto (net::ERR_ABORTED).
+            await page.goto("about:blank");
         }
     },
 );
@@ -171,6 +175,9 @@ anonymous(
             expect(new URL(page.url()).origin).toBe(
                 new URL(E2E.baseURL).origin,
             );
+            // Leave the dashboard before the cookies go: otherwise its
+            // signed-out redirect races the next page.goto (ERR_ABORTED).
+            await page.goto("about:blank");
         }
     },
 );
