@@ -4,7 +4,9 @@ import type { OrderState, TenderType } from "@tessellatepos/sdk";
 import { Button } from "@/components/ui/button.tsx";
 import { Spinner } from "@/components/ui/spinner.tsx";
 import { formatMoney } from "@/app/dashboard/format.ts";
+import { useAuthStore } from "@/stores/auth/useAuthStore.ts";
 import { useSettingsStore } from "@/stores/settings/useSettingsStore.ts";
+import { roleHasScope } from "@/utils/scopes.ts";
 import {
     type DeviceOption,
     listDevices,
@@ -50,6 +52,12 @@ const STATE_OPTIONS: { value: OrderState; label: string }[] = [
  */
 export default function PhysicalTransactions() {
     const currentLocationId = useSettingsStore((s) => s.locationId);
+    // The order page reads payments data, which cashiers and viewers may not
+    // see: for them the reference is shown, not linked.
+    const canOpenOrders = roleHasScope(
+        useAuthStore((s) => s.user?.role),
+        "payments:read",
+    );
     const [locations, setLocations] = useState<LocationOption[] | null>(null);
     const [devices, setDevices] = useState<DeviceOption[]>([]);
     const [filters, setFilters] = useState<PhysicalTransactionFilters>({
@@ -304,11 +312,15 @@ export default function PhysicalTransactions() {
                                 key={key}
                                 className="border-b">
                                 <td className="p-2">
-                                    <Link
-                                        to={`/orders/${encodeURIComponent(key)}`}
-                                        className="underline">
-                                        {shortOrderRef(key)}
-                                    </Link>
+                                    {canOpenOrders ? (
+                                        <Link
+                                            to={`/orders/${encodeURIComponent(key)}`}
+                                            className="underline">
+                                            {shortOrderRef(key)}
+                                        </Link>
+                                    ) : (
+                                        shortOrderRef(key)
+                                    )}
                                 </td>
                                 <td className="p-2">
                                     {o.createdAt

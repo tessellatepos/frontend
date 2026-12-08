@@ -16,6 +16,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { convertCentsToDollars, toBigIntAmount } from "@tessellatepos/sdk";
 import type { PaymentMethod } from "@/stores/order/useOrdersStore.ts";
 import { useSettingsStore } from "@/stores/settings/useSettingsStore.ts";
+import { parseBridgeReply } from "./mobileReaderBridge.ts";
 
 const logger = new Logger();
 
@@ -202,23 +203,20 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
         }
 
         function handleBridgeMessage(event: MessageEvent) {
-            // Only accept messages from the same origin (WebView bridge)
-            if (event.origin !== window.location.origin) return;
-
-            let data: { type?: string; paymentId?: string; reason?: string };
-            try {
-                data =
-                    typeof event.data === "string"
-                        ? JSON.parse(event.data)
-                        : event.data;
-            } catch {
-                return;
-            }
-            if (data.type === "PAYMENT_RESULT" && data.paymentId) {
-                void confirmMobileReaderPayment(data.paymentId);
-            } else if (data.type === "PAYMENT_FAILED") {
+            const reply = parseBridgeReply(event, {
+                pageOrigin: window.location.origin,
+                insideWebView: Boolean(
+                    (window as unknown as { ReactNativeWebView?: unknown })
+                        .ReactNativeWebView,
+                ),
+                orderId: order.id,
+            });
+            if (!reply) return;
+            if (reply.type === "PAYMENT_RESULT") {
+                void confirmMobileReaderPayment(reply.paymentId);
+            } else {
                 setStage("mobile-failed");
-                setErrorMessage(data.reason ?? "Reader payment failed");
+                setErrorMessage(reply.reason);
             }
         }
 

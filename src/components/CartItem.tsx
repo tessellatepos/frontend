@@ -37,7 +37,7 @@ export default function CartItem({ item, editable = true }: Props) {
     const [priceInput, setPriceInput] = useState("");
     const [priceError, setPriceError] = useState(false);
 
-    const titleText = item.name || item.parent?.name || "item";
+    const titleText = item.parent?.name || item.name || "item";
 
     const openPriceEditor = () => {
         setPriceInput(
@@ -114,15 +114,18 @@ export default function CartItem({ item, editable = true }: Props) {
                                             <span>Quantity:</span>
                                             <ButtonGroup>
                                                 <Button
+                                                    aria-label={`Decrease quantity of ${titleText}`}
                                                     onClick={() =>
                                                         removeQuantity(item)
                                                     }>
                                                     <MinusIcon />
                                                 </Button>
-                                                <Button>
+                                                <Button
+                                                    aria-label={`Quantity of ${titleText}`}>
                                                     {item.quantity.toString()}
                                                 </Button>
                                                 <Button
+                                                    aria-label={`Increase quantity of ${titleText}`}
                                                     onClick={() =>
                                                         addQuantity(item)
                                                     }>
@@ -138,7 +141,7 @@ export default function CartItem({ item, editable = true }: Props) {
                             <ItemActions>
                                 <button
                                     onClick={() => removeItem(item)}
-                                    aria-label={`Remove ${item.name} from cart`}>
+                                    aria-label={`Remove ${titleText} from cart`}>
                                     <CircleX />
                                 </button>
                             </ItemActions>

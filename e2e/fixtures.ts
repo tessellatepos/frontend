@@ -14,6 +14,14 @@ export interface ConfigDevice {
     pairingCode: string | null;
 }
 
+export interface E2EUser {
+    id: string;
+    name: string;
+    username: string;
+    email: string;
+    role: string;
+}
+
 /** Calls the backend as the seeded owner. */
 export class AdminApi {
     readonly http: APIRequestContext;
@@ -35,6 +43,14 @@ export class AdminApi {
         );
         if (!device) throw new Error("No LOCAL device: is DEV_SEED on?");
         return device;
+    }
+
+    async createUser(
+        user: Omit<E2EUser, "id"> & { password: string },
+    ): Promise<E2EUser> {
+        const res = await this.http.post("/api/v1/users", { data: user });
+        expect(res.ok()).toBeTruthy();
+        return res.json();
     }
 
     /** Sets (4 digits) or, with null, clears the admin PIN. */
@@ -78,7 +94,7 @@ export const test = base.extend<Fixtures>({
 });
 
 /** A logged-out visitor. */
-export const anonymous = base.extend({
+export const anonymous = test.extend({
     storageState: { cookies: [], origins: [] },
 });
 

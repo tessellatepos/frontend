@@ -15,6 +15,16 @@ export const E2E = {
      * Unset: the suite runs against whatever state the stack is in.
      */
     resetCmd: process.env.E2E_RESET_CMD ?? "",
+    /**
+     * Name suffix for a worker that runs its own stack next to others
+     * (E2E_WORKER=a): keeps the saved session and the Playwright output apart.
+     */
+    workerSuffix: process.env.E2E_WORKER ? `-${process.env.E2E_WORKER}` : "",
     /** Saved admin session, written by global-setup. */
-    adminState: new URL("./.auth/admin.json", import.meta.url).pathname,
+    adminState: new URL(
+        `./.auth/admin${process.env.E2E_WORKER ? `-${process.env.E2E_WORKER}` : ""}.json`,
+        import.meta.url,
+    ).pathname,
+    /** Where a spec that needs its own sign-ins may write more sessions. */
+    authDir: new URL("./.auth/", import.meta.url).pathname,
 };
