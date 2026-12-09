@@ -1,5 +1,11 @@
 import type { LucideIcon } from "lucide-react";
-import { BookOpen, LayoutDashboard, Receipt, Settings } from "lucide-react";
+import {
+    BookOpen,
+    CreditCard,
+    LayoutDashboard,
+    Receipt,
+    Settings,
+} from "lucide-react";
 import type { Role } from "@/stores/auth/useAuthStore.ts";
 
 export interface NavEntry {
@@ -30,6 +36,12 @@ export const NAV_ENTRIES: NavEntry[] = [
         icon: BookOpen,
         scope: "catalog:read",
         minRole: "manager",
+    },
+    {
+        name: "Transactions",
+        to: "/transactions",
+        icon: CreditCard,
+        scope: "orders:read",
     },
     {
         name: "Online orders",
