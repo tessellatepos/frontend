@@ -43,7 +43,7 @@ export default function AddDevice() {
     }, []);
 
     // The mobile app completes pairing by hitting PUT /pair-device/:code on
-    // the backend. Poll this device until paired_at is set, then close the
+    // the backend. Poll this device until pairedAt is set, then close the
     // pairing window automatically.
     useEffect(() => {
         if (!deviceConfig?.id) return;
