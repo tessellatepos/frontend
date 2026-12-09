@@ -114,6 +114,12 @@ export const cancelInvoice = (orderId: string) =>
         paymentsJson("POST", {}),
     );
 
+export const cancelOrder = (orderId: string) =>
+    paymentsRequest<OrderDetail>(
+        `/orders/${encodeURIComponent(orderId)}/cancel`,
+        paymentsJson("POST", {}),
+    );
+
 export async function searchCustomers(text: string): Promise<Customer[]> {
     const query = new URLSearchParams({ limit: "8" });
     if (text) query.set("text", text);
