@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { Navigate, useNavigate, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { inSetupWizard, useAuthStore } from "@/stores/auth/useAuthStore.ts";
 import { authClient } from "@/utils/authClient.ts";
 import { safeReturnTo } from "@/utils/returnTo.ts";
@@ -183,6 +183,11 @@ export default function Login() {
                 </div>
             )}
             <PluginHost mount={PluginUIMountPoint.AUTH_METHOD} />
+            <Link
+                to="/pair"
+                className="text-center text-sm text-blue-600 underline">
+                Set up this device as a till
+            </Link>
         </main>
     );
 }

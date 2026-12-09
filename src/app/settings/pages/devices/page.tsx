@@ -1,226 +1,200 @@
-import { apiFetch } from "@/utils/apiFetch.ts";
-import { buttonVariants } from "@/components/ui/button.tsx";
+import { useCallback, useEffect, useState } from "react";
 import type { IConfigDevice, Location } from "@tessellatepos/sdk";
-import { useEffect, useState } from "react";
+import { buttonVariants } from "@/components/ui/button.tsx";
 import { useSettingsStore } from "@/stores/settings/useSettingsStore.ts";
 import { useAuthStore } from "@/stores/auth/useAuthStore.ts";
 import AddDevice from "@/app/settings/pages/devices/addDevice/addDevice.tsx";
 import PairSquareTerminal from "@/app/settings/pages/devices/pairSquareTerminal/pairSquareTerminal.tsx";
 import AddLocalDevice from "@/app/settings/pages/devices/addLocalDevice/addLocalDevice.tsx";
+import { ApproveDeviceDialog } from "./ApproveDeviceDialog.tsx";
+import { DeviceCard } from "./DeviceCard.tsx";
+import { AdminPinSection } from "./AdminPinSection.tsx";
+import {
+    DevicesApiError,
+    listDevices,
+    listLocations,
+    removeDevice,
+    revokeAccess,
+    updateDevice,
+    type DevicePatch,
+} from "./api.ts";
+import { deviceStatus, deviceTitle } from "./format.ts";
+
+/** How often the list refreshes, so a tablet showing a code appears by itself. */
+const REFRESH_MS = 5000;
 
 export default function Devices() {
-    // configDotenv();
     const { deviceView, setDeviceView } = useSettingsStore();
     const isOwner = useAuthStore((s) => s.user?.role === "owner");
-    const [deviceConfigs, setDeviceConfigs] = useState<IConfigDevice[]>([]);
+    const [devices, setDevices] = useState<IConfigDevice[]>([]);
     const [locations, setLocations] = useState<Location[]>([]);
-    const [error, setError] = useState<string | null>(null);
+    const [error, setError] = useState("");
+    // `code` is set when approving from a waiting device's own card.
+    const [approving, setApproving] = useState<{ code?: string } | null>(null);
 
-    async function fetchDeviceConfigs() {
-        const response = await apiFetch(`/api/v1/config/devices`);
-
-        if (!response.ok) {
-            throw new Error(
-                "Failed to fetch device configurations from backend",
-            );
-        }
-
-        const deviceConfigs: IConfigDevice[] = await response.json();
-
-        if (deviceConfigs) {
-            setDeviceConfigs(deviceConfigs);
-        } else {
-            throw new Error(
-                "No device configurations found in backend response",
-            );
-        }
-    }
-
-    /**
-     * Lists the locations a device can be pinned to. The backend persists
-     * them from whichever provider is active, so this works without Square.
-     */
-    async function fetchLocations() {
-        try {
-            const response = await apiFetch(`/api/v1/locations`);
-            if (response.ok) {
-                setLocations((await response.json()) as Location[]);
-            }
-        } catch (err) {
-            console.error("Failed to fetch locations", err);
-        }
-    }
-
-    /** Saves the device's pinned location; empty means deployment default. */
-    async function setDeviceLocation(
-        device: IConfigDevice,
-        locationId: string,
-    ) {
-        try {
-            const response = await apiFetch(
-                `/api/v1/config/devices/${device.id}`,
-                {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        ...device,
-                        square_location: locationId || null,
-                    }),
-                },
-            );
-            if (!response.ok) {
-                throw new Error(`update returned ${response.status}`);
-            }
-            await fetchDeviceConfigs();
-        } catch (err) {
-            console.error("Failed to set device location", err);
-            alert("Failed to set the device location");
-        }
-    }
+    const refresh = useCallback(
+        () =>
+            listDevices()
+                .then((list) => {
+                    setDevices(list);
+                    setError("");
+                })
+                .catch((err: unknown) => {
+                    console.error("Devices fetch error", err);
+                    setError(
+                        err instanceof Error
+                            ? err.message
+                            : "Failed to load devices.",
+                    );
+                }),
+        [],
+    );
 
     useEffect(() => {
-        const doFetch = async () => {
-            setError(null);
-            try {
-                await Promise.all([fetchDeviceConfigs(), fetchLocations()]);
-            } catch (err) {
-                console.error("Devices page fetch error", err);
-                setError(
-                    err instanceof Error
-                        ? err.message
-                        : "Failed to load device configurations",
-                );
-            }
-        };
-        void doFetch();
-        // Refetch when returning to the list, so a device made in another
-        // view shows up.
-    }, [deviceView]);
+        listLocations()
+            .then(setLocations)
+            .catch((err) => console.error("Failed to fetch locations", err));
+    }, []);
+
+    // Reload on returning to the list, then keep it fresh while it shows.
+    useEffect(() => {
+        if (deviceView !== "list" && deviceView !== undefined) return;
+        void refresh();
+        const timer = setInterval(() => void refresh(), REFRESH_MS);
+        return () => clearInterval(timer);
+    }, [deviceView, refresh]);
+
+    /** Runs a change, then reloads; failures are shown above the list. */
+    async function change(action: () => Promise<unknown>) {
+        try {
+            await action();
+            setError("");
+        } catch (err) {
+            setError(
+                err instanceof DevicesApiError
+                    ? err.message
+                    : "Could not reach the server. Try again.",
+            );
+        }
+        await refresh();
+    }
+
+    const patch = (device: IConfigDevice, changes: DevicePatch) =>
+        change(() => updateDevice(device.id, changes));
+
+    const revoke = (device: IConfigDevice) => {
+        if (
+            window.confirm(
+                `Revoke access for ${deviceTitle(device)}? It will have to be paired again to sell.`,
+            )
+        ) {
+            void change(() => revokeAccess(device.id));
+        }
+    };
+
+    const remove = (device: IConfigDevice) => {
+        const waiting = ["pending", "terminal-pending"].includes(
+            deviceStatus(device),
+        );
+        if (
+            waiting ||
+            window.confirm(
+                `Remove ${deviceTitle(device)}? Its access ends immediately.`,
+            )
+        ) {
+            void change(() => removeDevice(device.id));
+        }
+    };
 
     if (deviceView == "list" || deviceView == undefined) {
+        const waiting = devices.filter((d) =>
+            ["pending", "terminal-pending"].includes(deviceStatus(d)),
+        );
+        const active = devices.filter((d) => !waiting.includes(d));
+        const card = (device: IConfigDevice) => (
+            <DeviceCard
+                key={device.id}
+                device={device}
+                locations={locations}
+                onApprove={(code) => setApproving({ code })}
+                onSetLocation={(id) =>
+                    void patch(device, { squareLocation: id || null })
+                }
+                onSetCustomerFacing={(value) =>
+                    void patch(device, { customerFacing: value })
+                }
+                onRevoke={() => revoke(device)}
+                onRemove={() => remove(device)}
+            />
+        );
+
         return (
-            <div className={`flex p-5 w-full h-full flex-col gap-5`}>
-                <h1 className={`text-2xl`}>Devices</h1>
-                {/* header */}
-                <div className={`flex gap-2`}>
+            <div className="flex h-full w-full flex-col gap-5 p-5">
+                <div>
+                    <h1 className="text-2xl">Devices</h1>
+                    <p className="text-sm text-gray-500">
+                        A paired device opens the storefront without anyone
+                        signing in. To pair a tablet, open <code>/pair</code> on
+                        it and approve the code it shows.
+                    </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
                     <button
                         className={buttonVariants()}
-                        onClick={() => setDeviceView("add")}>
-                        Pair new device
+                        onClick={() => setApproving({})}>
+                        Approve a device
                     </button>
                     <button
-                        className={buttonVariants()}
+                        className={buttonVariants({ variant: "outline" })}
+                        onClick={() => setDeviceView("add")}>
+                        Pair a phone
+                    </button>
+                    <button
+                        className={buttonVariants({ variant: "outline" })}
                         onClick={() => setDeviceView("pair-terminal")}>
                         Pair Square Terminal
                     </button>
                     {isOwner && (
                         <button
-                            className={buttonVariants()}
+                            className={buttonVariants({ variant: "outline" })}
                             onClick={() => setDeviceView("add-local")}>
                             Add local till
                         </button>
                     )}
                 </div>
-                {/* error banner */}
                 {error && (
-                    <div className={`mt-4 p-3 rounded bg-red-100 text-red-700`}>
+                    <div
+                        role="alert"
+                        className="rounded bg-red-100 p-3 text-red-700">
                         {error}
                     </div>
                 )}
-                {/* device list */}
-                <div className={`w-full overflow-x-auto rounded border p-4`}>
-                    <table className={`w-full border-spacing-2`}>
-                        <thead>
-                            <tr
-                                className={`text-left border-b-2 border-gray-300`}>
-                                <th>Device ID</th>
-                                <th>Device Created</th>
-                                <th>Device Pairing Code</th>
-                                <th>Device Pairing Started At</th>
-                                <th>Device Paired at</th>
-                                <th>Square Location</th>
-                                <th>Customer Facing</th>
-                                <th>Device Hardware ID</th>
-                                <th>Square Device ID</th>
-                            </tr>
-                        </thead>
-                        <tbody className={`w-full`}>
-                            {deviceConfigs.map((config) => (
-                                <tr
-                                    className={``}
-                                    key={config.id}>
-                                    <td className={`py-2`}>
-                                        {config.id}
-                                        {config.device_type === "LOCAL" && (
-                                            <span
-                                                className={`ml-2 text-xs bg-green-600 text-white rounded px-2 py-0.5`}>
-                                                Local
-                                            </span>
-                                        )}
-                                    </td>
-                                    <td>
-                                        {new Date(
-                                            config.created_at,
-                                        ).toLocaleString()}
-                                    </td>
-                                    {/* A LOCAL till has no pairing code. */}
-                                    <td>
-                                        {config.device_type === "LOCAL"
-                                            ? "None (local till)"
-                                            : config.pairing_code}
-                                    </td>
-                                    <td>
-                                        {config.code_created_at
-                                            ? new Date(
-                                                  config.code_created_at,
-                                              ).toLocaleString()
-                                            : "—"}
-                                    </td>
-                                    <td>
-                                        {config.paired_at
-                                            ? new Date(
-                                                  config.paired_at,
-                                              ).toLocaleString()
-                                            : "Not paired yet"}
-                                    </td>
-                                    <td>
-                                        <select
-                                            value={config.square_location ?? ""}
-                                            onChange={(e) =>
-                                                void setDeviceLocation(
-                                                    config,
-                                                    e.target.value,
-                                                )
-                                            }>
-                                            <option value="">
-                                                Use deployment default
-                                            </option>
-                                            {locations.map((location) => (
-                                                <option
-                                                    key={location.id}
-                                                    value={location.id}>
-                                                    {location.name}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </td>
-                                    <td>
-                                        {config.customer_facing ? "Yes" : "No"}
-                                    </td>
-                                    <td>{config.device_hardware_id}</td>
-                                    <td>
-                                        {config.device_type === "LOCAL"
-                                            ? "Not applicable"
-                                            : (config.square_device_id ??
-                                              (config.square_device_code_id
-                                                  ? "Pairing..."
-                                                  : "Not paired"))}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+                {waiting.length > 0 && (
+                    <section className="flex flex-col gap-2">
+                        <h2 className="text-lg">Waiting</h2>
+                        <ul className="flex flex-col gap-2">
+                            {waiting.map(card)}
+                        </ul>
+                    </section>
+                )}
+                <section className="flex flex-col gap-2">
+                    <h2 className="text-lg">Paired devices</h2>
+                    {active.length === 0 ? (
+                        <p className="text-sm text-gray-500">No devices yet.</p>
+                    ) : (
+                        <ul className="flex flex-col gap-2">
+                            {active.map(card)}
+                        </ul>
+                    )}
+                </section>
+                {isOwner && <AdminPinSection />}
+                <ApproveDeviceDialog
+                    open={approving !== null}
+                    code={approving?.code}
+                    locations={locations}
+                    onClose={() => setApproving(null)}
+                    onApproved={() => void refresh()}
+                />
             </div>
         );
     }
