@@ -1,6 +1,6 @@
 "use client";
 import { apiFetch, setStoredDeviceId } from "@/utils/apiFetch.ts";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CartItem, Item } from "@tessellatepos/sdk";
 import type { IConfigDevice, Location } from "@tessellatepos/sdk";
 import { PluginUIMountPoint } from "@tessellatepos/plugin-sdk";
@@ -13,6 +13,10 @@ import { useParams } from "react-router";
 import { useSettingsStore } from "@/stores/settings/useSettingsStore.ts";
 import { PluginHost } from "@/plugin-host/PluginHost.tsx";
 import { useWebSocketStore } from "@/stores/websocket/useWebSocketStore.ts";
+import {
+    LatestRequestTracker,
+    shouldShowCatalogSpinner,
+} from "./catalogLoader.ts";
 
 const logger = new Logger();
 
@@ -27,9 +31,18 @@ export default function Storefront() {
     // The backend announces catalog edits; refetch so the till never sells
     // from a stale price list.
     const catalogVersion = useWebSocketStore((s) => s.catalogVersion);
+    const loadedDeviceIdRef = useRef<string | undefined>(undefined);
+    const requestTracker = useRef(new LatestRequestTracker());
 
     useEffect(() => {
-        async function fetchDeviceConfig(): Promise<string> {
+        const tracker = requestTracker.current;
+        const token = tracker.next();
+        const showSpinner = shouldShowCatalogSpinner(
+            loadedDeviceIdRef.current,
+            deviceId,
+        );
+
+        async function fetchDeviceConfig(): Promise<string | null> {
             if (!deviceId) {
                 throw new Error("Device ID is missing");
             }
@@ -40,6 +53,7 @@ export default function Storefront() {
             const response = await apiFetch(
                 `/api/v1/config/devices/${deviceId}`,
             );
+            if (!tracker.isCurrent(token)) return null;
 
             if (!response.ok) {
                 throw new Error(
@@ -48,6 +62,7 @@ export default function Storefront() {
             }
 
             const deviceConfig: IConfigDevice = await response.json();
+            if (!tracker.isCurrent(token)) return null;
 
             if (!deviceConfig) {
                 throw new Error(
@@ -67,6 +82,7 @@ export default function Storefront() {
                 const statusResponse = await apiFetch(
                     `/api/v1/square/oauth/status`,
                 );
+                if (!tracker.isCurrent(token)) return null;
                 if (statusResponse.ok) {
                     location =
                         (
@@ -74,14 +90,17 @@ export default function Storefront() {
                                 locationId: string | null;
                             }
                         ).locationId ?? null;
+                    if (!tracker.isCurrent(token)) return null;
                 }
             }
 
             if (!location) {
                 const locationsResponse = await apiFetch(`/api/v1/locations`);
+                if (!tracker.isCurrent(token)) return null;
                 if (locationsResponse.ok) {
                     const locations =
                         (await locationsResponse.json()) as Location[];
+                    if (!tracker.isCurrent(token)) return null;
                     if (locations.length === 1) location = locations[0].id;
                 }
             }
@@ -99,22 +118,24 @@ export default function Storefront() {
 
         async function fetchItemsResponse() {
             const locationId = await fetchDeviceConfig();
-            // Only the first load shows the spinner; a catalog_updated
-            // refetch swaps the items in place.
-            if (catalogVersion === 0) setLoading(true);
+            if (!locationId || !tracker.isCurrent(token)) return;
             const response = await apiFetch(
                 `/api/v1/items/by-location/${locationId}`,
             );
+            if (!tracker.isCurrent(token)) return;
             if (!response.ok) {
                 throw new Error("Failed to fetch items from backend");
             }
 
             const items: Item[] = await response.json();
+            if (!tracker.isCurrent(token)) return;
 
             logger.debug("Fetched items:", items);
 
             if (items) {
+                loadedDeviceIdRef.current = deviceId;
                 setItems(items);
+                setError(null);
                 setLoading(false);
             } else {
                 throw new Error("No items found in backend response");
@@ -122,10 +143,11 @@ export default function Storefront() {
         }
 
         void (async () => {
-            if (catalogVersion === 0) setLoading(true);
+            if (showSpinner) setLoading(true);
             try {
                 await fetchItemsResponse();
             } catch (err) {
+                if (!tracker.isCurrent(token)) return;
                 logger.error("Storefront fetch error:", err);
                 setError(
                     err instanceof Error ? err.message : "Failed to load data",
@@ -133,6 +155,10 @@ export default function Storefront() {
                 setLoading(false);
             }
         })();
+
+        return () => {
+            tracker.cancelAll();
+        };
     }, [deviceId, setDeviceId, setDeviceType, setLocationId, catalogVersion]);
 
     return (

@@ -13,6 +13,8 @@ import { E2E } from "./env.ts";
 export default defineConfig({
     testDir: ".",
     testMatch: "**/*.spec.ts",
+    // The journeys need an empty database: they run from journeys.playwright.config.ts.
+    testIgnore: "journeys.spec.ts",
     outputDir: `./.results${E2E.workerSuffix}`,
     globalSetup: "./global-setup.ts",
     // The tests share one database and one seeded till: run them in order.

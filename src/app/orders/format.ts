@@ -27,3 +27,19 @@ export function deliveryNeed(
 export function shortReference(reference: string): string {
     return reference.length > 10 ? `${reference.slice(0, 8)}…` : reference;
 }
+
+/** Whether the order detail screen should treat the order as a physical transaction. */
+export function isTransactionOrder(
+    from: string | undefined,
+    order: {
+        deviceId?: string | null;
+        source?: { name?: string | null };
+    } | null,
+): boolean {
+    if (from === "/transactions") return true;
+    if (from) return false;
+    return (
+        Boolean(order?.deviceId) ||
+        Boolean(order?.source?.name?.includes("From Device:"))
+    );
+}
