@@ -10,7 +10,12 @@ import jsxA11y from "eslint-plugin-jsx-a11y";
 import eslintPluginPrettierRecommended from "eslint-plugin-prettier/recommended";
 
 export default defineConfig([
-    globalIgnores([".react-router/*"]),
+    globalIgnores([
+        ".react-router/*",
+        "build/*",
+        "e2e/.report/*",
+        "e2e/.results/*",
+    ]),
     {
         files: ["**/*.{ts,mts,cts,tsx}"],
         plugins: {

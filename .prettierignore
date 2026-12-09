@@ -1,2 +1,5 @@
 index.html
 pnpm-lock.yaml
+e2e/.report
+e2e/.results
+e2e/.auth

@@ -28,9 +28,24 @@ export default defineConfig({
     server: {
         proxy: {
             "/api": backend,
-            // Only a plugin's own routes and assets (/plugins/<name>/...);
-            // /plugins/<name> itself is the frontend's plugin page.
-            "^/plugins/[^/]+/.+": backend,
+            // Plugin page navigations are SPA routes; API and asset requests
+            // remain on the backend regardless of their Accept header.
+            "^/plugins/[^/]+/.+": {
+                target: backend,
+                bypass: (req) => {
+                    const pathname = req.url?.split("?")[0] ?? "";
+                    if (
+                        /^\/plugins\/[^/]+\/(?:api|assets)(?:\/|$)/.test(
+                            pathname,
+                        )
+                    ) {
+                        return;
+                    }
+                    if (req.headers.accept?.includes("text/html")) {
+                        return "/index.html";
+                    }
+                },
+            },
             "/auth": backend,
             "/gateway": backend,
             "/webhooks": backend,

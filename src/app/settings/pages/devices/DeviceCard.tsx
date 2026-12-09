@@ -89,6 +89,10 @@ export function DeviceCard({
                 {isLocal
                     ? "Runs in a staff browser on the staff login."
                     : `Paired ${new Date(device.pairedAt!).toLocaleString()}`}
+                {` · Created ${new Date(device.createdAt).toLocaleString()}`}
+                {!isLocal && device.squareDeviceId
+                    ? ` · Square device ${device.squareDeviceId}`
+                    : ""}
             </p>
             <div className="flex flex-wrap items-end gap-4">
                 <label className="flex flex-col gap-1 text-sm">
