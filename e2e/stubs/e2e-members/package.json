@@ -1,0 +1,16 @@
+{
+    "name": "e2e-members",
+    "version": "0.0.3-alpha",
+    "description": "Test-only plugin: one member login that talks to the e2e stub IdP.",
+    "license": "MIT",
+    "type": "module",
+    "main": "index.js",
+    "engines": {
+        "tessellate": "0.0.3-alpha"
+    },
+    "tessellate": {
+        "permissions": [
+            "MEMBER_AUTH"
+        ]
+    }
+}

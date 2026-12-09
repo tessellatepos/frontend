@@ -192,6 +192,36 @@ test.describe("physical transactions list", () => {
 });
 
 test.describe("physical transactions filters", () => {
+    test("[TX-3] device filter renders as a dropdown while devices are loading (no text-box flicker)", async ({
+        page,
+    }) => {
+        let releaseDevices!: () => void;
+        const gate = new Promise<void>((resolve) => {
+            releaseDevices = resolve;
+        });
+        await page.route("**/api/v1/config/devices", async (route) => {
+            const real = await route.fetch();
+            const body = await real.body();
+            await gate;
+            await route.fulfill({
+                status: real.status(),
+                headers: real.headers(),
+                body,
+            });
+        });
+
+        await page.goto("/transactions");
+        const select = page.getByRole("combobox", { name: "Device" });
+        await expect(select).toBeVisible();
+        await expect(select).toBeDisabled();
+        await expect(page.getByRole("textbox", { name: "Device" })).toHaveCount(
+            0,
+        );
+
+        releaseDevices();
+        await expect(select).toBeEnabled();
+    });
+
     test("[TX-3] filters by device", async ({ page }) => {
         await page.goto("/transactions");
         await pickDevice(page, bulk.id);

@@ -54,12 +54,11 @@ export default function PhysicalTransactions() {
     const currentLocationId = useSettingsStore((s) => s.locationId);
     // The order page reads payments data, which cashiers and viewers may not
     // see: for them the reference is shown, not linked.
-    const canOpenOrders = roleHasScope(
-        useAuthStore((s) => s.user?.role),
-        "payments:read",
-    );
+    const role = useAuthStore((s) => s.user?.role);
+    const canOpenOrders = roleHasScope(role, "payments:read");
+    const canListDevices = roleHasScope(role, "devices:read");
     const [locations, setLocations] = useState<LocationOption[] | null>(null);
-    const [devices, setDevices] = useState<DeviceOption[]>([]);
+    const [devices, setDevices] = useState<DeviceOption[] | null>(null);
     const [filters, setFilters] = useState<PhysicalTransactionFilters>({
         locationId: "",
         deviceId: "",
@@ -74,7 +73,7 @@ export default function PhysicalTransactions() {
     const [attempt, setAttempt] = useState(0);
 
     const deviceNames = useMemo(
-        () => Object.fromEntries(devices.map((d) => [d.id, d.label])),
+        () => Object.fromEntries((devices ?? []).map((d) => [d.id, d.label])),
         [devices],
     );
 
@@ -83,7 +82,7 @@ export default function PhysicalTransactions() {
             try {
                 const [locList, devList] = await Promise.all([
                     listLocations(),
-                    listDevices(),
+                    canListDevices ? listDevices() : Promise.resolve([]),
                 ]);
                 setLocations(locList);
                 setDevices(devList);
@@ -98,13 +97,14 @@ export default function PhysicalTransactions() {
                 );
             } catch {
                 setLocations([]);
+                setDevices([]);
                 setFilters((f) =>
                     f.locationId ? f : { ...f, locationId: "all" },
                 );
                 setError("Could not load locations. Try again.");
             }
         })();
-    }, [currentLocationId]);
+    }, [currentLocationId, canListDevices]);
 
     useEffect(() => {
         if (!filters.locationId) return;
@@ -190,15 +190,16 @@ export default function PhysicalTransactions() {
                 )}
                 <label className="flex flex-col gap-1 text-sm">
                     Device
-                    {devices.length > 0 ? (
+                    {canListDevices ? (
                         <select
+                            disabled={devices === null}
                             value={filters.deviceId}
                             onChange={(e) =>
                                 setFilter({ deviceId: e.target.value })
                             }
                             className="rounded border px-2 py-1">
                             <option value="">All devices</option>
-                            {devices.map((d) => (
+                            {(devices ?? []).map((d) => (
                                 <option
                                     key={d.id}
                                     value={d.id}>

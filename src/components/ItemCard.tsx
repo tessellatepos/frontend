@@ -216,7 +216,7 @@ export default function ItemCard({ item, parentItem, className = "" }: Props) {
                                 <div className={`w-full aspect-square`}>
                                     <img
                                         src={placeholderImage}
-                                        alt={`${parentItem?.name} Selectable Card`}
+                                        alt={`${titleText} Item Card`}
                                         style={{
                                             width: "100%",
                                             height: "100%",
