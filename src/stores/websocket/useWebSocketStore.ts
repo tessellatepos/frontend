@@ -47,20 +47,27 @@ type WebSocketMessage =
     | { type: "order_created"; payload: { orderId: string } }
     | { type: "order_updated"; payload: { orderId: string } }
     | { type: "device_paired"; payload: { deviceId: string } }
-    | { type: "payment_status"; payload: PaymentStatusPayload };
+    | { type: "payment_status"; payload: PaymentStatusPayload }
+    | { type: "catalog_updated"; payload: { locationId?: string } };
 
 interface WebSocketState {
     isConnected: boolean;
     lastPaymentStatus: PaymentStatusPayload | null;
+    /** Bumped on every catalog_updated event; tills refetch when it changes. */
+    catalogVersion: number;
     setConnected: (connected: boolean) => void;
     setPaymentStatus: (status: PaymentStatusPayload | null) => void;
+    bumpCatalogVersion: () => void;
 }
 
 export const useWebSocketStore = create<WebSocketState>((set) => ({
     isConnected: false,
     lastPaymentStatus: null,
+    catalogVersion: 0,
     setConnected: (connected) => set({ isConnected: connected }),
     setPaymentStatus: (status) => set({ lastPaymentStatus: status }),
+    bumpCatalogVersion: () =>
+        set((state) => ({ catalogVersion: state.catalogVersion + 1 })),
 }));
 
 /**
@@ -69,7 +76,8 @@ export const useWebSocketStore = create<WebSocketState>((set) => ({
  */
 export function useWebSocketConnection() {
     const { backendUrl } = useSettingsStore();
-    const { setConnected, setPaymentStatus } = useWebSocketStore();
+    const { setConnected, setPaymentStatus, bumpCatalogVersion } =
+        useWebSocketStore();
 
     useEffect(() => {
         // Same origin unless an absolute backend URL is configured; the
@@ -98,6 +106,8 @@ export function useWebSocketConnection() {
                     const message: WebSocketMessage = JSON.parse(event.data);
                     if (message.type === "payment_status") {
                         setPaymentStatus(message.payload);
+                    } else if (message.type === "catalog_updated") {
+                        bumpCatalogVersion();
                     }
                 } catch {
                     // Ignore malformed messages.
@@ -123,5 +133,5 @@ export function useWebSocketConnection() {
             if (reconnectTimer) clearTimeout(reconnectTimer);
             ws?.close();
         };
-    }, [backendUrl, setConnected, setPaymentStatus]);
+    }, [backendUrl, setConnected, setPaymentStatus, bumpCatalogVersion]);
 }

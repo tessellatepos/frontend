@@ -13,7 +13,7 @@ import { E2E } from "./env.ts";
 export default defineConfig({
     testDir: ".",
     testMatch: "**/*.spec.ts",
-    outputDir: "./.results",
+    outputDir: `./.results${E2E.workerSuffix}`,
     globalSetup: "./global-setup.ts",
     // The tests share one database and one seeded till: run them in order.
     fullyParallel: false,
@@ -21,7 +21,10 @@ export default defineConfig({
     retries: process.env.CI ? 1 : 0,
     reporter: [
         ["list"],
-        ["html", { open: "never", outputFolder: "./.report" }],
+        [
+            "html",
+            { open: "never", outputFolder: `./.report${E2E.workerSuffix}` },
+        ],
     ],
     use: {
         baseURL: E2E.baseURL,

@@ -12,6 +12,7 @@ import { Spinner } from "@/components/ui/spinner.tsx";
 import { useParams } from "react-router";
 import { useSettingsStore } from "@/stores/settings/useSettingsStore.ts";
 import { PluginHost } from "@/plugin-host/PluginHost.tsx";
+import { useWebSocketStore } from "@/stores/websocket/useWebSocketStore.ts";
 
 const logger = new Logger();
 
@@ -23,6 +24,9 @@ export default function Storefront() {
     const [items, setItems] = useState<Item[]>([]);
     const { deviceId } = useParams();
     const { setLocationId, setDeviceId, setDeviceType } = useSettingsStore();
+    // The backend announces catalog edits; refetch so the till never sells
+    // from a stale price list.
+    const catalogVersion = useWebSocketStore((s) => s.catalogVersion);
 
     useEffect(() => {
         async function fetchDeviceConfig(): Promise<string> {
@@ -95,7 +99,9 @@ export default function Storefront() {
 
         async function fetchItemsResponse() {
             const locationId = await fetchDeviceConfig();
-            setLoading(true);
+            // Only the first load shows the spinner; a catalog_updated
+            // refetch swaps the items in place.
+            if (catalogVersion === 0) setLoading(true);
             const response = await apiFetch(
                 `/api/v1/items/by-location/${locationId}`,
             );
@@ -116,7 +122,7 @@ export default function Storefront() {
         }
 
         void (async () => {
-            setLoading(true);
+            if (catalogVersion === 0) setLoading(true);
             try {
                 await fetchItemsResponse();
             } catch (err) {
@@ -127,7 +133,7 @@ export default function Storefront() {
                 setLoading(false);
             }
         })();
-    }, [deviceId, setDeviceId, setDeviceType, setLocationId]);
+    }, [deviceId, setDeviceId, setDeviceType, setLocationId, catalogVersion]);
 
     return (
         <section className="w-full min-h-screen dark:bg-gray-900">

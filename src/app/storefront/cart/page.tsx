@@ -52,6 +52,10 @@ export default function CartPage() {
             return;
         }
 
+        // Retry starts from a clean slate: without this a successful second
+        // attempt would still be hidden behind the first attempt's error.
+        setError(false);
+        setErrorMessage("");
         setLoading(true);
         const order: Order = {
             lineItems: cart.getItems(),
@@ -63,20 +67,25 @@ export default function CartPage() {
                 name: `Tessellate POS - From Device:${deviceId}`,
             },
         };
-        const response = await apiFetch(`/api/v1/orders/create`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(order, (_, v) =>
-                typeof v === "bigint" ? v.toString() : v,
-            ),
-        });
+        try {
+            const response = await apiFetch(`/api/v1/orders/create`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(order, (_, v) =>
+                    typeof v === "bigint" ? v.toString() : v,
+                ),
+            });
 
-        if (response.status != 200) {
-            const body: { message?: string } = await response.json();
-            setError(true);
-            setErrorMessage(body?.message ?? "Failed to create order");
-            setLoading(false);
-        } else {
+            if (response.status != 200) {
+                // An error page from a proxy is not JSON; keep the default.
+                const body: { message?: string } = await response
+                    .json()
+                    .catch(() => ({}));
+                setError(true);
+                setErrorMessage(body?.message ?? "Failed to create order");
+                setLoading(false);
+                return;
+            }
             const orderRes: Order = await response.json();
 
             logger.debug("Fetched Order:", orderRes);
@@ -87,8 +96,17 @@ export default function CartPage() {
             } else {
                 setError(true);
                 setErrorMessage("No order found in backend response");
-                throw new Error("No order found in backend response");
+                setLoading(false);
             }
+        } catch (err) {
+            // The backend is unreachable or answered nonsense: say so and
+            // let the cashier retry, instead of spinning forever.
+            logger.error("Failed to create order", err);
+            setError(true);
+            setErrorMessage(
+                "Could not reach the server. Check the connection and retry.",
+            );
+            setLoading(false);
         }
     }, [cart, locationId, discounts, deviceId]);
 
