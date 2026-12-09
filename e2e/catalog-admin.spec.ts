@@ -335,13 +335,15 @@ test.describe("Catalog Administration (Section 14)", () => {
         await page.goto("/catalog");
         await page.getByRole("button", { name: "Categories" }).click();
 
+        const list = page.getByRole("list", { name: "Categories" });
+
         // Create top-level category.
         await page.getByRole("button", { name: "New category" }).click();
         const form = page.getByRole("form", { name: "New category" });
         await form.getByLabel("Name").fill(parentName);
         await expect(form.getByLabel("Parent category")).toHaveValue("");
         await form.getByRole("button", { name: "Save" }).click();
-        await expect(page.getByText(parentName)).toBeVisible();
+        await expect(list.getByText(parentName)).toBeVisible();
 
         // Create child category under parentName.
         await page.getByRole("button", { name: "New category" }).click();
@@ -350,7 +352,7 @@ test.describe("Catalog Administration (Section 14)", () => {
             .getByLabel("Parent category")
             .selectOption({ label: parentName });
         await form.getByRole("button", { name: "Save" }).click();
-        await expect(page.getByText(childName)).toBeVisible();
+        await expect(list.getByText(childName)).toBeVisible();
 
         // Delete child with Confirm delete alertdialog.
         await page.getByRole("button", { name: `Delete ${childName}` }).click();
@@ -359,7 +361,7 @@ test.describe("Catalog Administration (Section 14)", () => {
         });
         await expect(confirm).toBeVisible();
         await confirm.getByRole("button", { name: "Delete" }).click();
-        await expect(page.getByText(childName)).toHaveCount(0);
+        await expect(list.getByText(childName)).toHaveCount(0);
 
         // Delete parent.
         await page
@@ -367,7 +369,7 @@ test.describe("Catalog Administration (Section 14)", () => {
             .click();
         await expect(confirm).toBeVisible();
         await confirm.getByRole("button", { name: "Delete" }).click();
-        await expect(page.getByText(parentName)).toHaveCount(0);
+        await expect(list.getByText(parentName)).toHaveCount(0);
     });
 
     test("[CATM-10] [CATM-11] export catalog CSV and import dry-run + apply (valid & invalid)", async ({

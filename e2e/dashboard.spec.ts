@@ -71,13 +71,14 @@ test.describe("Dashboard (Section 16)", () => {
         await expect(locationSelect).toBeVisible();
         await expect(locationSelect).toHaveValue("");
 
-        const summaryRequest = page.waitForRequest(
-            (req) =>
-                req.url().includes("/api/v1/dashboard/summary") &&
-                req.url().includes(`locationId=${realLoc.id}`),
+        const summaryResponse = page.waitForResponse(
+            (res) =>
+                res.url().includes("/api/v1/dashboard/summary") &&
+                res.url().includes(`locationId=${realLoc.id}`) &&
+                res.ok(),
         );
         await locationSelect.selectOption(realLoc.id);
-        await summaryRequest;
+        await summaryResponse;
 
         // Per-location breakdown table is hidden when a single location is selected.
         const todaySection = page.locator("section", {
@@ -87,6 +88,79 @@ test.describe("Dashboard (Section 16)", () => {
 
         // Selecting "All locations" restores the all-locations view.
         await locationSelect.selectOption("");
+        await expect(locationSelect).toHaveValue("");
+    });
+
+    test("[DASH-2] stale location filter response does not overwrite a newer selection", async ({
+        page,
+        api,
+    }) => {
+        const locations = await getLocations(api);
+        expect(locations.length).toBeGreaterThanOrEqual(1);
+        const realLoc = locations[0];
+
+        await page.route("**/api/v1/locations", async (route) => {
+            await route.fulfill({
+                status: 200,
+                contentType: "application/json",
+                body: JSON.stringify([
+                    realLoc,
+                    {
+                        id: "local-second-branch",
+                        name: "Second Branch",
+                        currency: "CAD",
+                        country: "CA",
+                    },
+                ]),
+            });
+        });
+
+        let releaseStale!: () => void;
+        const staleGate = new Promise<void>((resolve) => {
+            releaseStale = resolve;
+        });
+        let staleIntercepted!: () => void;
+        const staleSeen = new Promise<void>((resolve) => {
+            staleIntercepted = resolve;
+        });
+
+        await page.route("**/api/v1/dashboard/summary*", async (route) => {
+            const url = new URL(route.request().url());
+            if (url.searchParams.get("locationId") === realLoc.id) {
+                const real = await route.fetch();
+                const body = await real.body();
+                staleIntercepted();
+                await staleGate;
+                await route.fulfill({
+                    status: real.status(),
+                    headers: real.headers(),
+                    body,
+                });
+                return;
+            }
+            await route.continue();
+        });
+
+        await page.goto("/dashboard");
+        const locationSelect = page.getByLabel("Location");
+        await expect(locationSelect).toBeVisible();
+
+        // Trigger the slow filtered request, then immediately switch back to All locations.
+        await locationSelect.selectOption(realLoc.id);
+        await staleSeen;
+
+        const allLocationsResponse = page.waitForResponse(
+            (res) =>
+                res.url().includes("/api/v1/dashboard/summary") &&
+                !res.url().includes("locationId=") &&
+                res.ok(),
+        );
+        await locationSelect.selectOption("");
+        await allLocationsResponse;
+
+        // Release the late filtered response and verify it does not snap the select back.
+        releaseStale();
+        await page.waitForTimeout(150);
         await expect(locationSelect).toHaveValue("");
     });
 

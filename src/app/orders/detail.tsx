@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useLocation, useParams } from "react-router";
 import { Button } from "@/components/ui/button.tsx";
 import { Spinner } from "@/components/ui/spinner.tsx";
 import { formatMoney } from "@/app/dashboard/format.ts";
@@ -22,9 +22,11 @@ import { CancelInvoiceDialog, CreateInvoiceDialog } from "./InvoiceDialogs.tsx";
 const when = (iso: string | null | undefined) =>
     iso ? new Date(iso).toLocaleString() : "—";
 
-/** One online order: payment attempts, its invoice, and invoice actions. */
+/** Order detail: payment attempts, invoice, and invoice actions. */
 export default function OnlineOrderDetail() {
     const { orderId = "" } = useParams();
+    const location = useLocation();
+    const from = (location.state as { from?: string } | null)?.from;
     const role = useAuthStore((s) => s.user?.role);
     const canWrite = roleHasScope(role, "payments:write");
     const [order, setOrder] = useState<OrderDetail | null>(null);
@@ -35,6 +37,14 @@ export default function OnlineOrderDetail() {
 
     const [attempt, setAttempt] = useState(0);
     const reload = () => setAttempt((n) => n + 1);
+
+    const fromTransactions =
+        from === "/transactions" ||
+        (!from && Boolean(order?.source?.name?.startsWith("From Device:")));
+    const backTo = fromTransactions ? "/transactions" : "/orders";
+    const backLabel = fromTransactions
+        ? "Back to transactions"
+        : "Back to online orders";
 
     useEffect(() => {
         void (async () => {
@@ -57,7 +67,10 @@ export default function OnlineOrderDetail() {
     if (!order) {
         return (
             <div className="flex flex-col gap-3 p-5">
-                <BackLink />
+                <BackLink
+                    to={backTo}
+                    label={backLabel}
+                />
                 {error ? (
                     <p
                         role="alert"
@@ -85,10 +98,13 @@ export default function OnlineOrderDetail() {
 
     return (
         <div className="flex w-full flex-col gap-5 p-5">
-            <BackLink />
+            <BackLink
+                to={backTo}
+                label={backLabel}
+            />
             <div className="flex items-baseline justify-between">
                 <h1 className="text-3xl">
-                    Order{" "}
+                    {fromTransactions ? "Transaction" : "Online order"}{" "}
                     <code className="text-2xl">
                         {order.referenceId ?? order.id}
                     </code>
@@ -236,12 +252,12 @@ export default function OnlineOrderDetail() {
     );
 }
 
-function BackLink() {
+function BackLink({ to, label }: { to: string; label: string }) {
     return (
         <Link
-            to="/orders"
+            to={to}
             className="text-sm underline">
-            Back to online orders
+            {label}
         </Link>
     );
 }
