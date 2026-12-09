@@ -6,10 +6,13 @@ import {
     openTill,
     payCashInDialog,
     receiptOrderId,
+    removeDevice,
     startCheckout,
     subtotal,
+    uniq,
     type WireOrder,
 } from "./helpers/pos.ts";
+import { pairDevice } from "./helpers/eb.ts";
 
 // FLOWS.md sections 7 (CHK), 8 (CASH) and 11 (RCP): create the order from the
 // cart, pay it in cash on the seeded LOCAL till, read the receipt.
@@ -385,33 +388,56 @@ test.describe("receipt", () => {
         await expect(row("Change due")).toContainText("$5.00");
     });
 
-    test("[RCP-2] opening the receipt with no completed order does not crash", async ({
+    test("[RCP-2] opening the receipt with no completed order redirects cleanly without 404", async ({
         page,
     }) => {
         await page.goto("/storefront/receipt");
-        // Nothing to show, so the page leaves for the storefront (or the
-        // getting-started page when this browser has no till yet).
+        // Nothing to show, so the page redirects away from /storefront/receipt
+        // without falling through to the 404 "Hello There." route.
         await expect(
             page.getByRole("heading", { name: "Order Confirmed" }),
         ).toHaveCount(0);
         await expect(page).not.toHaveURL(/\/storefront\/receipt$/);
+        await expect(page.getByText("Hello There.")).toHaveCount(0);
         await expect(
             page.getByText(/Application Error|Unexpected/),
         ).toHaveCount(0);
     });
 
-    test("[RCP-2] after a sale, reloading the receipt leaves it without a crash", async ({
+    test("[RCP-2] reloading the receipt preserves the order and New Order returns to the till", async ({
         page,
         till,
     }) => {
         await checkoutTwoDollars(page, till.id);
-        await payCashInDialog(page, "2");
+        await payCashInDialog(page, "5");
         await expect(page).toHaveURL(/\/storefront\/receipt$/);
+        const orderId = await receiptOrderId(page);
+
         await page.reload();
+
+        await expect(page).toHaveURL(/\/storefront\/receipt$/);
+        await expect(page.getByText("Hello There.")).toHaveCount(0);
         await expect(
             page.getByRole("heading", { name: "Order Confirmed" }),
-        ).toHaveCount(0);
-        await expect(page).not.toHaveURL(/\/storefront\/receipt$/);
+        ).toBeVisible();
+        await expect(page.getByText(`Order #${orderId}`)).toBeVisible();
+        const card = page.locator("div.max-w-md");
+        await expect(card.getByText("1× Coke")).toBeVisible();
+        await expect(card.getByText("1× Lays Chips")).toBeVisible();
+        const row = (label: string) =>
+            card.getByText(label, { exact: true }).locator("..");
+        await expect(row("Total")).toContainText("$2.00");
+        await expect(row("Payment method")).toContainText("Cash");
+        await expect(row("Change due")).toContainText("$3.00");
+
+        // Starting a new order clears the stored receipt and returns to the till.
+        await page.getByRole("button", { name: "New Order" }).click();
+        await expect(page).toHaveURL(new RegExp(`/storefront/${till.id}$`));
+
+        // Navigating back to /storefront/receipt now redirects cleanly to the till.
+        await page.goto("/storefront/receipt");
+        await expect(page).toHaveURL(new RegExp(`/storefront/${till.id}$`));
+        await expect(page.getByText("Hello There.")).toHaveCount(0);
     });
 
     test("[RCP-3] New Order goes back to the till with an empty cart", async ({
@@ -453,5 +479,52 @@ test.describe("receipt", () => {
         ).entries.filter((e) => e.order_id === orderId);
         expect(rows).toHaveLength(1);
         expect(rows[0].points).toBe(2);
+    });
+
+    test("[RCP-4] paired till with device token (no staff cookie) awards loyalty points", async ({
+        browser,
+        api,
+    }) => {
+        const device = await pairDevice(api.http, `e2e-plugin-auth-${uniq()}`);
+        const context = await browser.newContext({
+            storageState: { cookies: [], origins: [] },
+        });
+        await context.addInitScript(
+            ({ token, deviceId }) => {
+                localStorage.setItem("tessellate.deviceToken", token);
+                localStorage.setItem("tessellate.deviceId", deviceId);
+            },
+            { token: device.token, deviceId: device.id },
+        );
+        const tillPage = await context.newPage();
+
+        try {
+            await checkoutTwoDollars(tillPage, device.id);
+            await payCashInDialog(tillPage, "2");
+            await expect(tillPage).toHaveURL(/\/storefront\/receipt$/);
+            const orderId = await receiptOrderId(tillPage);
+
+            await expect(
+                tillPage.getByText("Awarded 2 points for this order."),
+            ).toBeVisible();
+            await expect(
+                tillPage.getByText(/Couldn't award points/),
+            ).toHaveCount(0);
+
+            const ledger = await api.http.get(
+                "/plugins/loyalty-sidebar/api/ledger",
+            );
+            expect(ledger.ok()).toBeTruthy();
+            const rows = (
+                (await ledger.json()) as {
+                    entries: { order_id: string; points: number }[];
+                }
+            ).entries.filter((e) => e.order_id === orderId);
+            expect(rows).toHaveLength(1);
+            expect(rows[0].points).toBe(2);
+        } finally {
+            await context.close();
+            await removeDevice(api.http, device.id);
+        }
     });
 });

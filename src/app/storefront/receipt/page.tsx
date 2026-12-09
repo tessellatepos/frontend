@@ -7,7 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { convertCentsToDollars } from "@tessellatepos/sdk";
 import { useOrdersStore } from "@/stores/order/useOrdersStore.ts";
+import { resolveReceiptStorefrontPath } from "@/stores/order/receiptStorage.ts";
 import { useSettingsStore } from "@/stores/settings/useSettingsStore.ts";
+import { getStoredDeviceId } from "@/utils/apiFetch.ts";
 import { PluginHost } from "@/plugin-host/PluginHost.tsx";
 
 const PAYMENT_METHOD_LABEL: Record<string, string> = {
@@ -25,11 +27,14 @@ export default function ReceiptPage() {
     } = useOrdersStore();
     const { deviceId } = useSettingsStore();
     const navigate = useNavigate();
-    const storefrontPath = deviceId ? `/storefront/${deviceId}` : "/storefront";
+    const storefrontPath = resolveReceiptStorefrontPath(
+        deviceId,
+        getStoredDeviceId(),
+    );
 
-    // No completed order in state (e.g. page refresh) — nothing to show.
+    // No completed order in state or sessionStorage — redirect cleanly.
     useEffect(() => {
-        if (!completedOrder) void navigate(storefrontPath);
+        if (!completedOrder) void navigate(storefrontPath, { replace: true });
     }, [completedOrder, navigate, storefrontPath]);
 
     if (!completedOrder) return null;
