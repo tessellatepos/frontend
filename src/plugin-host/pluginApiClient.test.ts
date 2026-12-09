@@ -140,7 +140,7 @@ describe("createHostPluginApiClient", () => {
         );
     });
 
-    it("only attaches the Bearer device token on /plugins/<name>/api routes", async () => {
+    it("attaches the Bearer device token on /plugins/<name>/ routes except assets", async () => {
         const { calls, fetchImpl } = makeMockFetch(200, { ok: true });
         const client = createHostPluginApiClient(
             "http://localhost:5173",
@@ -157,10 +157,9 @@ describe("createHostPluginApiClient", () => {
         await client.call("/api/summary", PluginApiMethod.GET);
 
         assert.deepEqual(calls[0].init?.headers, {});
-        assert.deepEqual(calls[1].init?.headers, {});
-        assert.deepEqual(calls[2].init?.headers, {});
-        assert.deepEqual(calls[3].init?.headers, {
-            Authorization: "Bearer tsd_test_device_token",
-        });
+        const bearer = { Authorization: "Bearer tsd_test_device_token" };
+        assert.deepEqual(calls[1].init?.headers, bearer);
+        assert.deepEqual(calls[2].init?.headers, bearer);
+        assert.deepEqual(calls[3].init?.headers, bearer);
     });
 });
