@@ -95,6 +95,61 @@ describe("receiptStorage", () => {
         assert.equal(loadReceiptSnapshot(storage), null);
     });
 
+    it("strips customerId and card/tender metadata before persisting to sessionStorage", () => {
+        const storage = makeMemoryStorage();
+        const order: Order = {
+            id: "order-456",
+            referenceId: "ref-456",
+            locationId: "loc-1",
+            customerId: "cust-pii-123",
+            source: { name: "Tessellate POS - From Device:dev-1" },
+            deviceId: "dev-1",
+            discounts: [],
+            totalMoney: { amount: 1200n, currency: "CAD" },
+            tenders: [
+                {
+                    id: "tender-1",
+                    locationId: "loc-1",
+                    transactionId: "tx-1",
+                    type: "CARD",
+                    customerId: "cust-pii-123",
+                    paymentId: "sq-pay-999",
+                    cardDetails: {
+                        status: "CAPTURED",
+                        entryMethod: "CONTACTLESS",
+                        card: {
+                            cardBrand: "VISA",
+                            last4: "4242",
+                            expMonth: 12,
+                            expYear: 2029,
+                        },
+                    },
+                },
+            ],
+        };
+
+        saveReceiptSnapshot(
+            {
+                completedOrder: order,
+                paymentMethod: "MOBILE_READER",
+                changeDueCents: null,
+            },
+            storage,
+        );
+
+        const raw = storage.getItem(RECEIPT_STORAGE_KEY) ?? "";
+        assert.ok(!raw.includes("cust-pii-123"));
+        assert.ok(!raw.includes("4242"));
+        assert.ok(!raw.includes("sq-pay-999"));
+        assert.ok(!raw.includes("cardDetails"));
+
+        const loaded = loadReceiptSnapshot(storage);
+        assert.ok(loaded);
+        assert.equal(loaded.completedOrder.id, "order-456");
+        assert.equal(loaded.completedOrder.customerId, undefined);
+        assert.equal(loaded.completedOrder.tenders, undefined);
+    });
+
     it("resolves storefront path from memory, localStorage fallback, or root", () => {
         assert.equal(
             resolveReceiptStorefrontPath("dev-live", "dev-stored"),

@@ -104,7 +104,10 @@ describe("createHostPluginApiClient", () => {
         const client = createHostPluginApiClient(
             "http://localhost:5173",
             "loyalty-sidebar",
-            { fetchImpl },
+            {
+                getAuthToken: () => "tsd_test_device_token",
+                fetchImpl,
+            },
         );
 
         await assert.rejects(
@@ -112,8 +115,52 @@ describe("createHostPluginApiClient", () => {
             /illegal path segment/,
         );
         await assert.rejects(
+            () =>
+                client.call(
+                    "/%2e%2e/%2e%2e/api/v1/config/devices",
+                    PluginApiMethod.GET,
+                ),
+            /illegal path segment/,
+        );
+        await assert.rejects(
+            () =>
+                client.call(
+                    "/api/%2e%2e/%2e%2e/other/api/secret",
+                    PluginApiMethod.GET,
+                ),
+            /illegal path segment/,
+        );
+        await assert.rejects(
+            () => client.call("/api/..\\secret", PluginApiMethod.GET),
+            /illegal path segment/,
+        );
+        await assert.rejects(
             () => client.call("/api/orders/123/award", PluginApiMethod.POST),
             /Plugin API call failed: POST \/api\/orders\/123\/award → 401/,
         );
+    });
+
+    it("only attaches the Bearer device token on /plugins/<name>/api routes", async () => {
+        const { calls, fetchImpl } = makeMockFetch(200, { ok: true });
+        const client = createHostPluginApiClient(
+            "http://localhost:5173",
+            "loyalty-sidebar",
+            {
+                getAuthToken: () => "tsd_test_device_token",
+                fetchImpl,
+            },
+        );
+
+        await client.call("/assets/client.js", PluginApiMethod.GET);
+        await client.call("/legacy-status", PluginApiMethod.GET);
+        await client.call("/api-fake/leak", PluginApiMethod.GET);
+        await client.call("/api/summary", PluginApiMethod.GET);
+
+        assert.deepEqual(calls[0].init?.headers, {});
+        assert.deepEqual(calls[1].init?.headers, {});
+        assert.deepEqual(calls[2].init?.headers, {});
+        assert.deepEqual(calls[3].init?.headers, {
+            Authorization: "Bearer tsd_test_device_token",
+        });
     });
 });

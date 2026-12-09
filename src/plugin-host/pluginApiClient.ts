@@ -13,7 +13,8 @@ export interface HostPluginApiClientOptions {
 
 /**
  * Creates a PluginApiClient scoped to a single plugin that forwards the paired
- * till's device token as Bearer auth when present and always sends cookies
+ * till's device token as Bearer auth only to our backend's
+ * `/plugins/<pluginName>/api/...` routes and sends cookies
  * (`credentials: "include"`) so staff browser sessions keep working.
  */
 export function createHostPluginApiClient(
@@ -22,6 +23,16 @@ export function createHostPluginApiClient(
     options: HostPluginApiClientOptions = {},
 ): PluginApiClient {
     const { getAuthToken, fetchImpl = fetch } = options;
+    const baseOrigin = new URL(backendUrl).origin;
+
+    if (
+        !pluginName ||
+        pluginName.includes("/") ||
+        pluginName.includes("\\") ||
+        pluginName.includes("..")
+    ) {
+        throw new Error(`Invalid plugin name: ${pluginName}`);
+    }
 
     return {
         async call<T>(
@@ -31,7 +42,25 @@ export function createHostPluginApiClient(
             body?: unknown,
         ): Promise<T> {
             const normalizedRoute = route.startsWith("/") ? route : `/${route}`;
-            if (normalizedRoute.includes("..")) {
+            if (
+                normalizedRoute.includes("..") ||
+                normalizedRoute.includes("\\") ||
+                /%2f|%5c/i.test(normalizedRoute)
+            ) {
+                throw new Error(
+                    `Plugin API route contains illegal path segment: ${route}`,
+                );
+            }
+
+            let decodedRoute: string;
+            try {
+                decodedRoute = decodeURIComponent(normalizedRoute);
+            } catch {
+                throw new Error(
+                    `Plugin API route contains malformed encoding: ${route}`,
+                );
+            }
+            if (decodedRoute.includes("..") || decodedRoute.includes("\\")) {
                 throw new Error(
                     `Plugin API route contains illegal path segment: ${route}`,
                 );
@@ -43,7 +72,10 @@ export function createHostPluginApiClient(
             );
 
             const expectedPrefix = `/plugins/${pluginName}/`;
-            if (!url.pathname.startsWith(expectedPrefix)) {
+            if (
+                url.origin !== baseOrigin ||
+                !url.pathname.startsWith(expectedPrefix)
+            ) {
                 throw new Error(
                     `Plugin API route escaped plugin namespace: ${route}`,
                 );
@@ -58,7 +90,12 @@ export function createHostPluginApiClient(
             if (body !== undefined) {
                 headers["Content-Type"] = "application/json";
             }
-            const token = getAuthToken?.();
+            const apiPrefix = `/plugins/${pluginName}/api`;
+            const isPluginApiRoute =
+                url.origin === baseOrigin &&
+                (url.pathname === apiPrefix ||
+                    url.pathname.startsWith(`${apiPrefix}/`));
+            const token = isPluginApiRoute ? getAuthToken?.() : null;
             if (token) {
                 headers["Authorization"] = `Bearer ${token}`;
             }

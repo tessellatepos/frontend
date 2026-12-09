@@ -11,6 +11,7 @@ import Cart from "@/components/Cart.tsx";
 import { Spinner } from "@/components/ui/spinner.tsx";
 import { useParams } from "react-router";
 import { useSettingsStore } from "@/stores/settings/useSettingsStore.ts";
+import { useOrdersStore } from "@/stores/order/useOrdersStore.ts";
 import { PluginHost } from "@/plugin-host/PluginHost.tsx";
 import { useWebSocketStore } from "@/stores/websocket/useWebSocketStore.ts";
 import {
@@ -28,11 +29,18 @@ export default function Storefront() {
     const [items, setItems] = useState<Item[]>([]);
     const { deviceId } = useParams();
     const { setLocationId, setDeviceId, setDeviceType } = useSettingsStore();
+    const clearCompletedOrder = useOrdersStore((s) => s.clearCompletedOrder);
     // The backend announces catalog edits; refetch so the till never sells
     // from a stale price list.
     const catalogVersion = useWebSocketStore((s) => s.catalogVersion);
     const loadedDeviceIdRef = useRef<string | undefined>(undefined);
     const requestTracker = useRef(new LatestRequestTracker());
+
+    // Returning to the storefront starts a fresh customer session: drop any
+    // previous receipt snapshot even if the cashier didn't click "New Order".
+    useEffect(() => {
+        clearCompletedOrder();
+    }, [clearCompletedOrder]);
 
     useEffect(() => {
         const tracker = requestTracker.current;

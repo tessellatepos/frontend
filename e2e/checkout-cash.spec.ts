@@ -440,6 +440,40 @@ test.describe("receipt", () => {
         await expect(page.getByText("Hello There.")).toHaveCount(0);
     });
 
+    test("[RCP-2] the stored receipt holds no tender data and is dropped when the cashier returns to the till", async ({
+        page,
+        till,
+    }) => {
+        await checkoutTwoDollars(page, till.id);
+        await payCashInDialog(page, "5");
+        await expect(page).toHaveURL(/\/storefront\/receipt$/);
+
+        const stored = await page.evaluate(() =>
+            window.sessionStorage.getItem("tessellate.completedReceipt"),
+        );
+        expect(stored).not.toBeNull();
+        expect(stored).not.toMatch(/tenders|cardDetails|paymentId|customerId/);
+
+        // Leaving the receipt for the till without pressing "New Order" still
+        // starts a fresh customer session: the receipt is gone.
+        await page.goto(`/storefront/${till.id}`);
+        await expect(page).toHaveURL(new RegExp(`/storefront/${till.id}$`));
+        await expect
+            .poll(() =>
+                page.evaluate(() =>
+                    window.sessionStorage.getItem(
+                        "tessellate.completedReceipt",
+                    ),
+                ),
+            )
+            .toBeNull();
+        await page.goto("/storefront/receipt");
+        await expect(page).toHaveURL(new RegExp(`/storefront/${till.id}$`));
+        await expect(
+            page.getByRole("heading", { name: "Order Confirmed" }),
+        ).toHaveCount(0);
+    });
+
     test("[RCP-3] New Order goes back to the till with an empty cart", async ({
         page,
         till,

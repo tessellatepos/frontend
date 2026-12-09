@@ -6,10 +6,10 @@ import { anonymous as test, expect } from "./fixtures.ts";
 
 /**
  * [SET-9] DEV_SEED. Each test boots its own backend on a scratch database
- * (`e2e-b.sh scratch-start`, port 3113), because the point is what a fresh
+ * (`e2e/scripts/e2e-ci.sh scratch-start`, port 3113), because the point is what a fresh
  * database does at start-up, and because a refused seed must not touch the
  * shared stack. The stack script and the backend's log are passed in by
- * `scripts/e2e-b-run.sh`; without them these tests skip.
+ * `e2e/scripts/e2e-ci.sh` (E2E_STACK_SCRIPT); without them these tests skip.
  */
 const STACK = process.env.E2E_STACK_SCRIPT ?? "";
 const SCRATCH_URL = process.env.E2E_SCRATCH_URL ?? "http://localhost:3113";
@@ -17,7 +17,10 @@ const SCRATCH_LOG = process.env.E2E_SCRATCH_LOG ?? "";
 const run = promisify(execFile);
 
 test.describe.configure({ mode: "serial" });
-test.skip(!STACK, "E2E_STACK_SCRIPT is not set (see scripts/e2e-b-run.sh)");
+test.skip(
+    !STACK,
+    "E2E_STACK_SCRIPT is not set (run the suite through e2e/scripts/e2e-ci.sh)",
+);
 test.setTimeout(90_000);
 
 test.afterAll(async () => {
