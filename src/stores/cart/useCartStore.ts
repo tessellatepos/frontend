@@ -1,8 +1,16 @@
 import { create } from "zustand";
-import { Cart, type CartItem, type Money } from "@tessellatepos/sdk";
+import {
+    Cart,
+    type CartItem,
+    type Customer,
+    type Money,
+} from "@tessellatepos/sdk";
 
 interface CartState {
     cart: Cart;
+    /** The customer attached to this sale, if any. Cleared with the cart. */
+    customer: Customer | null;
+    setCustomer: (customer: Customer | null) => void;
     addQuantity: (item: CartItem) => void;
     removeQuantity: (item: CartItem) => void;
     removeItem: (item: CartItem) => void;
@@ -12,6 +20,8 @@ interface CartState {
 
 export const useCartStore = create<CartState>((set, get) => ({
     cart: new Cart(),
+    customer: null,
+    setCustomer: (customer) => set({ customer }),
     addQuantity: (item) => {
         get().cart.addQuantity(item);
         set((state) => ({
@@ -40,6 +50,7 @@ export const useCartStore = create<CartState>((set, get) => ({
         get().cart.clearCart();
         set((state) => ({
             cart: Object.assign(Object.create(Cart.prototype), state.cart),
+            customer: null,
         }));
     },
 }));

@@ -6,9 +6,12 @@ import { useSettingsStore } from "@/stores/settings/useSettingsStore.ts";
 import { getDeviceToken } from "@/utils/apiFetch.ts";
 import { useNavigate } from "react-router";
 import { createHostPluginApiClient } from "./pluginApiClient.ts";
+import { buildPluginContext } from "./pluginContext.ts";
 
 interface Props {
     pluginName: string;
+    /** The order being paid, for checkout surfaces. */
+    orderId?: string | null;
     children: (context: PluginContext) => ReactNode;
 }
 
@@ -17,9 +20,19 @@ interface Props {
  * scoped to a single plugin. The context is recreated when store state
  * changes so plugins always see current values.
  */
-export function PluginContextProvider({ pluginName, children }: Props) {
-    const { cart, addQuantity, removeQuantity, removeItem, clearCart } =
-        useCartStore();
+export function PluginContextProvider({
+    pluginName,
+    orderId,
+    children,
+}: Props) {
+    const {
+        cart,
+        customer,
+        addQuantity,
+        removeQuantity,
+        removeItem,
+        clearCart,
+    } = useCartStore();
     const { discounts, completedOrder } = useOrdersStore();
     const { locationId, deviceId, backendUrl } = useSettingsStore();
     const navigate = useNavigate();
@@ -35,26 +48,22 @@ export function PluginContextProvider({ pluginName, children }: Props) {
     );
 
     const context = useMemo<PluginContext>(
-        () => ({
-            cart: {
-                getItems: () => cart.getItems(),
-                getTotal: () => cart.getTotal(),
+        () =>
+            buildPluginContext({
+                cart,
                 addQuantity,
                 removeQuantity,
                 removeItem,
                 clearCart,
-            },
-            order: {
                 discounts,
                 completedOrder,
-            },
-            settings: {
                 locationId,
                 deviceId,
-            },
-            navigate: (path: string) => void navigate(path),
-            api,
-        }),
+                navigate: (path: string) => void navigate(path),
+                api,
+                customer,
+                orderId,
+            }),
         [
             cart,
             addQuantity,
@@ -67,6 +76,8 @@ export function PluginContextProvider({ pluginName, children }: Props) {
             deviceId,
             navigate,
             api,
+            customer,
+            orderId,
         ],
     );
 

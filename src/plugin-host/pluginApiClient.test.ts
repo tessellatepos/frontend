@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { PluginApiMethod } from "@tessellatepos/plugin-sdk";
+import { PluginApiError, PluginApiMethod } from "@tessellatepos/plugin-sdk";
 import { createHostPluginApiClient } from "./pluginApiClient.ts";
 
 interface CapturedCall {
@@ -161,5 +161,50 @@ describe("createHostPluginApiClient", () => {
         assert.deepEqual(calls[1].init?.headers, bearer);
         assert.deepEqual(calls[2].init?.headers, bearer);
         assert.deepEqual(calls[3].init?.headers, bearer);
+    });
+
+    it("throws a PluginApiError carrying the status and parsed JSON body", async () => {
+        const { fetchImpl } = makeMockFetch(409, {
+            message: "Order already paid",
+            code: "order_not_payable",
+        });
+        const client = createHostPluginApiClient(
+            "http://localhost:5173",
+            "loyalty-sidebar",
+            { fetchImpl },
+        );
+
+        await assert.rejects(
+            () => client.call("/api/pay", PluginApiMethod.POST, {}, { a: 1 }),
+            (err: unknown) => {
+                assert.ok(err instanceof PluginApiError);
+                assert.equal(err.status, 409);
+                assert.deepEqual(err.body, {
+                    message: "Order already paid",
+                    code: "order_not_payable",
+                });
+                return true;
+            },
+        );
+    });
+
+    it("keeps a non-JSON error body as text and an empty one as undefined", async () => {
+        const make = (body: string) =>
+            createHostPluginApiClient("http://localhost:5173", "p", {
+                fetchImpl: async () => new Response(body, { status: 502 }),
+            });
+
+        await assert.rejects(
+            () => make("Bad Gateway").call("/api/x", PluginApiMethod.GET),
+            (err: unknown) =>
+                err instanceof PluginApiError &&
+                err.status === 502 &&
+                err.body === "Bad Gateway",
+        );
+        await assert.rejects(
+            () => make("").call("/api/x", PluginApiMethod.GET),
+            (err: unknown) =>
+                err instanceof PluginApiError && err.body === undefined,
+        );
     });
 });

@@ -1,8 +1,24 @@
-import type {
-    PluginApiClient,
-    PluginApiMethod,
+import {
+    PluginApiError,
+    type PluginApiClient,
+    type PluginApiMethod,
 } from "@tessellatepos/plugin-sdk";
 import { bigintReplacer } from "@tessellatepos/sdk";
+
+/** The parsed JSON body, the raw text when it is not JSON, else undefined. */
+async function readErrorBody(res: Response): Promise<unknown> {
+    try {
+        const text = await res.text();
+        if (text === "") return undefined;
+        try {
+            return JSON.parse(text);
+        } catch {
+            return text;
+        }
+    } catch {
+        return undefined;
+    }
+}
 
 export interface HostPluginApiClientOptions {
     /** Returns the paired device's Bearer token, or null for cookie-based staff sessions. */
@@ -114,8 +130,13 @@ export function createHostPluginApiClient(
             });
 
             if (!res.ok) {
-                throw new Error(
-                    `Plugin API call failed: ${method} ${route} → ${res.status}`,
+                // Carries status and body so a plugin can tell a 409 from a
+                // 500 and read the route's own message.
+                throw new PluginApiError(
+                    method,
+                    route,
+                    res.status,
+                    await readErrorBody(res),
                 );
             }
 

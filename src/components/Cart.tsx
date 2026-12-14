@@ -3,10 +3,12 @@ import { Button } from "@/components/ui/button";
 import type { CartItem as CartItemType } from "@tessellatepos/sdk";
 import { convertCentsToDollars } from "@tessellatepos/sdk";
 import { useNavigate } from "react-router";
+import { PluginUIMountPoint } from "@tessellatepos/plugin-sdk";
 import { useCartStore } from "@/stores/cart/useCartStore.ts";
+import { PluginHost } from "@/plugin-host/PluginHost.tsx";
 
 export default function Cart() {
-    const { cart, clearCart } = useCartStore();
+    const { cart, customer, clearCart } = useCartStore();
     const navigate = useNavigate();
     const total = cart.getTotal();
 
@@ -27,6 +29,18 @@ export default function Cart() {
                     ))}
                 </div>
             </div>
+            {customer && (
+                <div className="bg-gray-100 p-3 text-sm">
+                    <p className="font-medium">
+                        {[customer.given_name, customer.family_name]
+                            .filter(Boolean)
+                            .join(" ") ||
+                            customer.company_name ||
+                            customer.email}
+                    </p>
+                    <PluginHost mount={PluginUIMountPoint.CUSTOMER_PANEL} />
+                </div>
+            )}
             <div className="sticky bottom-0 mt-4 flex gap-2 flex-col justify-center bg-gray-300 w-full p-4">
                 <div className={"text-2xl font-medium leading-snug"}>
                     Subtotal: ${convertCentsToDollars(total)}

@@ -1,23 +1,9 @@
 import { useMemo } from "react";
-import type {
-    PluginUIMountDefinition,
-    PluginUIMountPoint,
-} from "@tessellatepos/plugin-sdk";
+import type { PluginUIMountPoint } from "@tessellatepos/plugin-sdk";
+import { resolveMounts, type ResolvedMount } from "./resolveMounts.ts";
 import { usePluginStore } from "@/stores/plugins/pluginStore.ts";
 
-export interface ResolvedMount {
-    /** Stable per plugin + registration order; safe to use in a view id. */
-    key: string;
-    pluginName: string;
-    def: PluginUIMountDefinition;
-}
-
-const normalizePath = (p?: string) => (p ?? "").replace(/^\/+|\/+$/g, "");
-
-/**
- * Every loaded plugin registration for a mount point. `path` (PAGE mounts)
- * keeps only registrations whose `def.path` matches; "" is the index page.
- */
+/** Every loaded plugin registration for a mount point (see resolveMounts). */
 export function usePluginMounts(
     mount: PluginUIMountPoint,
     pluginName?: string,
@@ -27,21 +13,6 @@ export function usePluginMounts(
 
     return useMemo(() => {
         if (!loaded) return [];
-        return Object.entries(uiMounts)
-            .filter(([name]) => !pluginName || name === pluginName)
-            .flatMap(([name, defs]) =>
-                defs
-                    .map((def, index) => ({
-                        key: `${name}:${index}`,
-                        pluginName: name,
-                        def,
-                    }))
-                    .filter(({ def }) => def.mount === mount)
-                    .filter(
-                        ({ def }) =>
-                            path === undefined ||
-                            normalizePath(def.path) === normalizePath(path),
-                    ),
-            );
+        return resolveMounts(uiMounts, mount, pluginName, path);
     }, [uiMounts, loaded, mount, pluginName, path]);
 }
