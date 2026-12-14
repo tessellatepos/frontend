@@ -16,10 +16,13 @@ interface OrdersState {
     completedOrder: Order | null;
     paymentMethod: PaymentMethod | null;
     changeDueCents: bigint | null;
+    /** The plugin tender's label when paymentMethod is "TENDER". */
+    tenderLabel: string | null;
     setCompletedOrder: (
         order: Order,
         paymentMethod: PaymentMethod,
         changeDueCents?: bigint | null,
+        tenderLabel?: string | null,
     ) => void;
     clearCompletedOrder: () => void;
 }
@@ -32,13 +35,25 @@ export const useOrdersStore = create<OrdersState>((set) => ({
     completedOrder: initialReceipt?.completedOrder ?? null,
     paymentMethod: initialReceipt?.paymentMethod ?? null,
     changeDueCents: initialReceipt?.changeDueCents ?? null,
-    setCompletedOrder: (order, paymentMethod, changeDueCents = null) => {
+    tenderLabel: initialReceipt?.tenderLabel ?? null,
+    setCompletedOrder: (
+        order,
+        paymentMethod,
+        changeDueCents = null,
+        tenderLabel = null,
+    ) => {
         saveReceiptSnapshot({
             completedOrder: order,
             paymentMethod,
             changeDueCents,
+            tenderLabel,
         });
-        set({ completedOrder: order, paymentMethod, changeDueCents });
+        set({
+            completedOrder: order,
+            paymentMethod,
+            changeDueCents,
+            tenderLabel,
+        });
     },
     clearCompletedOrder: () => {
         clearReceiptSnapshot();
@@ -46,6 +61,7 @@ export const useOrdersStore = create<OrdersState>((set) => ({
             completedOrder: null,
             paymentMethod: null,
             changeDueCents: null,
+            tenderLabel: null,
         });
     },
 }));

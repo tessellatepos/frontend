@@ -38,7 +38,7 @@ export function reconnectDelay(attempt: number): number {
 export type PaymentStatusPayload = {
     orderId: string;
     status: "COMPLETED" | "FAILED";
-    paymentMethod: "MOBILE_READER" | "TERMINAL" | "CASH";
+    paymentMethod: "MOBILE_READER" | "TERMINAL" | "CASH" | "TENDER";
     paymentId?: string;
 };
 

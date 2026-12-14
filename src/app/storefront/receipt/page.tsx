@@ -7,22 +7,20 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { convertCentsToDollars } from "@tessellatepos/sdk";
 import { useOrdersStore } from "@/stores/order/useOrdersStore.ts";
-import { resolveReceiptStorefrontPath } from "@/stores/order/receiptStorage.ts";
+import {
+    paymentMethodLabel,
+    resolveReceiptStorefrontPath,
+} from "@/stores/order/receiptStorage.ts";
 import { useSettingsStore } from "@/stores/settings/useSettingsStore.ts";
 import { getStoredDeviceId } from "@/utils/apiFetch.ts";
 import { PluginHost } from "@/plugin-host/PluginHost.tsx";
-
-const PAYMENT_METHOD_LABEL: Record<string, string> = {
-    CASH: "Cash",
-    TERMINAL: "Card — Terminal",
-    MOBILE_READER: "Card — Mobile Reader",
-};
 
 export default function ReceiptPage() {
     const {
         completedOrder,
         paymentMethod,
         changeDueCents,
+        tenderLabel,
         clearCompletedOrder,
     } = useOrdersStore();
     const { deviceId } = useSettingsStore();
@@ -111,10 +109,7 @@ export default function ReceiptPage() {
                     <div className="flex justify-between pt-1">
                         <span>Payment method</span>
                         <span>
-                            {paymentMethod
-                                ? (PAYMENT_METHOD_LABEL[paymentMethod] ??
-                                  paymentMethod)
-                                : "Unknown"}
+                            {paymentMethodLabel(paymentMethod, tenderLabel)}
                         </span>
                     </div>
                     {paymentMethod === "CASH" && changeDueCents !== null && (
