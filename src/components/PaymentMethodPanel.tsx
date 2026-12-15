@@ -22,6 +22,7 @@ import { usePluginMounts } from "@/plugin-host/usePluginMounts.ts";
 import { usePluginStore } from "@/stores/plugins/pluginStore.ts";
 import { parseBridgeReply } from "./mobileReaderBridge.ts";
 import {
+    TenderError,
     findTenderMount,
     loadTenders,
     payWithTender,
@@ -74,6 +75,10 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
     const [activeTender, setActiveTender] = useState<PluginTender | null>(null);
     const [authorizing, setAuthorizing] = useState<boolean>(false);
     const authorizingRef = useRef<boolean>(false);
+    const tenderHeadingRef = useRef<HTMLParagraphElement | null>(null);
+    const alertRef = useRef<HTMLParagraphElement | null>(null);
+    const tenderButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+    const returnFocusKeyRef = useRef<string | null>(null);
     const pluginsLoaded = usePluginStore((s) => s.loaded);
     const tenderMounts = usePluginMounts(PluginUIMountPoint.TENDER);
 
@@ -103,6 +108,22 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
         };
     }, []);
 
+    useEffect(() => {
+        if (stage === "tender" && activeTender) {
+            tenderHeadingRef.current?.focus();
+        } else if (stage === "select" && returnFocusKeyRef.current) {
+            const key = returnFocusKeyRef.current;
+            returnFocusKeyRef.current = null;
+            tenderButtonRefs.current.get(key)?.focus();
+        }
+    }, [stage, activeTender]);
+
+    useEffect(() => {
+        if (stage === "tender" && errorMessage) {
+            alertRef.current?.focus();
+        }
+    }, [stage, errorMessage]);
+
     // Handed to the tender's mount as `submit`. Resolves once the order is
     // paid; rejects with the plugin's reason (a decline) or a mapped message.
     const submitTender = useCallback(
@@ -125,13 +146,15 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
                     paid,
                     "TENDER",
                     null,
-                    recordedTenderLabel(paid) ?? tender.label,
+                    recordedTenderLabel(paid, tender.id) ?? tender.label,
                 );
             } catch (err) {
-                setErrorMessage(
-                    err instanceof Error ? err.message : "Payment failed",
-                );
-                throw err;
+                const mapped =
+                    err instanceof TenderError
+                        ? err
+                        : new TenderError("Payment failed", 0, "unknown");
+                setErrorMessage(mapped.message);
+                throw mapped;
             } finally {
                 authorizingRef.current = false;
                 setAuthorizing(false);
@@ -341,7 +364,12 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
         const submit = (input: unknown) => submitTender(tender, input);
         return (
             <div className="flex flex-col gap-2">
-                <p className="font-medium">{tender.label}</p>
+                <p
+                    ref={tenderHeadingRef}
+                    tabIndex={-1}
+                    className="font-medium focus:outline-none">
+                    {tender.label}
+                </p>
                 <div
                     inert={authorizing}
                     aria-busy={authorizing}>
@@ -374,7 +402,9 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
                 )}
                 {errorMessage && (
                     <p
-                        className="text-destructive text-sm"
+                        ref={alertRef}
+                        tabIndex={-1}
+                        className="text-destructive text-sm focus:outline-none"
                         role="alert">
                         {errorMessage}
                     </p>
@@ -383,6 +413,7 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
                     variant="outline"
                     disabled={authorizing}
                     onClick={() => {
+                        returnFocusKeyRef.current = `${tender.plugin}:${tender.id}`;
                         setErrorMessage("");
                         setActiveTender(null);
                         setStage("select");
@@ -410,17 +441,25 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
                             </Button>
                         </>
                     )}
-                    {tenders.map((tender) => (
-                        <Button
-                            key={`${tender.plugin}:${tender.id}`}
-                            onClick={() => {
-                                setErrorMessage("");
-                                setActiveTender(tender);
-                                setStage("tender");
-                            }}>
-                            {tender.label}
-                        </Button>
-                    ))}
+                    {tenders.map((tender) => {
+                        const key = `${tender.plugin}:${tender.id}`;
+                        return (
+                            <Button
+                                key={key}
+                                ref={(el) => {
+                                    if (el)
+                                        tenderButtonRefs.current.set(key, el);
+                                    else tenderButtonRefs.current.delete(key);
+                                }}
+                                onClick={() => {
+                                    setErrorMessage("");
+                                    setActiveTender(tender);
+                                    setStage("tender");
+                                }}>
+                                {tender.label}
+                            </Button>
+                        );
+                    })}
                 </div>
             </div>
         );

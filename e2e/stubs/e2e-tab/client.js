@@ -62,7 +62,6 @@ export default function register(plugin) {
         label: "House tab",
         component: ({ submit }) => {
             const [pin, setPin] = React.useState("");
-            const [error, setError] = React.useState("");
             return React.createElement(
                 "div",
                 { style: box, "data-testid": "e2e-tab-pin" },
@@ -76,12 +75,10 @@ export default function register(plugin) {
                 React.createElement(
                     "button",
                     {
-                        onClick: () =>
-                            submit({ pin }).catch((e) => setError(e.message)),
+                        onClick: () => submit({ pin }).catch(() => {}),
                     },
                     "Charge to tab",
                 ),
-                error && React.createElement("div", { role: "alert" }, error),
             );
         },
     });
