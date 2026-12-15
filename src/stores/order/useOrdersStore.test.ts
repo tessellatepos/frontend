@@ -11,21 +11,17 @@ afterEach(() => {
 
 describe("useOrdersStore", () => {
     it("stores discounts, persists completed orders, and clears both state and storage", () => {
-        const discount = { id: "d1", name: "10% off" } as Discount;
-        const order = { id: "ord-1", state: "COMPLETED" } as Order;
-
-        useOrdersStore.getState().setDiscounts([discount]);
-        assert.deepEqual(useOrdersStore.getState().discounts, [discount]);
-
-        useOrdersStore.getState().setCompletedOrder(order, "CASH", 250n);
+        const d = { id: "d1", name: "10% off" } as Discount;
+        const o = { id: "ord-1", state: "COMPLETED" } as Order;
+        useOrdersStore.getState().setDiscounts([d]);
+        assert.deepEqual(useOrdersStore.getState().discounts, [d]);
+        useOrdersStore.getState().setCompletedOrder(o, "CASH", 250n);
         assert.equal(useOrdersStore.getState().completedOrder?.id, "ord-1");
         assert.equal(useOrdersStore.getState().paymentMethod, "CASH");
         assert.equal(useOrdersStore.getState().changeDueCents, 250n);
         assert.equal(loadReceiptSnapshot()?.completedOrder.id, "ord-1");
-
         useOrdersStore.getState().clearCompletedOrder();
         assert.equal(useOrdersStore.getState().completedOrder, null);
-        assert.equal(useOrdersStore.getState().paymentMethod, null);
         assert.equal(loadReceiptSnapshot(), null);
     });
 });

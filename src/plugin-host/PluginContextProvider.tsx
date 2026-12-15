@@ -1,7 +1,11 @@
 import { type ReactNode, useMemo } from "react";
-import type { PluginContext } from "@tessellatepos/plugin-sdk";
+import {
+    PluginPermission,
+    type PluginContext,
+} from "@tessellatepos/plugin-sdk";
 import { useCartStore } from "@/stores/cart/useCartStore.ts";
 import { useOrdersStore } from "@/stores/order/useOrdersStore.ts";
+import { usePluginStore } from "@/stores/plugins/pluginStore.ts";
 import { useSettingsStore } from "@/stores/settings/useSettingsStore.ts";
 import { getDeviceToken } from "@/utils/apiFetch.ts";
 import { useNavigate } from "react-router";
@@ -35,6 +39,12 @@ export function PluginContextProvider({
     } = useCartStore();
     const { discounts, completedOrder } = useOrdersStore();
     const { locationId, deviceId, backendUrl } = useSettingsStore();
+    const hasCustomerGrant = usePluginStore(
+        (s) =>
+            s.plugins
+                .find((p) => p.name === pluginName)
+                ?.permissions.includes(PluginPermission.CUSTOMER) ?? false,
+    );
     const navigate = useNavigate();
 
     const api = useMemo(
@@ -61,7 +71,7 @@ export function PluginContextProvider({
                 deviceId,
                 navigate: (path: string) => void navigate(path),
                 api,
-                customer,
+                customer: hasCustomerGrant ? customer : null,
                 orderId,
             }),
         [
@@ -76,6 +86,7 @@ export function PluginContextProvider({
             deviceId,
             navigate,
             api,
+            hasCustomerGrant,
             customer,
             orderId,
         ],
