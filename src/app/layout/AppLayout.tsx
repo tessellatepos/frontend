@@ -46,10 +46,10 @@ export default function AppLayout() {
     const pluginPages = getPluginPageNavigation(uiMounts);
 
     return (
-        <div className="grid min-h-screen grid-cols-[16rem_1fr]">
+        <div className="grid h-screen grid-cols-[16rem_1fr] overflow-hidden">
             <nav
                 aria-label="Main"
-                className="flex flex-col justify-between border-r">
+                className="flex min-h-0 flex-col justify-between overflow-y-auto border-r">
                 <ul>
                     {entries.map((e) => (
                         <li key={e.name}>
@@ -102,7 +102,7 @@ export default function AppLayout() {
                     )}
                 </div>
             </nav>
-            <main className="min-w-0">
+            <main className="min-h-0 min-w-0 overflow-y-auto">
                 <Outlet />
             </main>
         </div>

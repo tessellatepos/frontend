@@ -160,20 +160,20 @@ export default function Config() {
         menuItems.find((item) => item.view === requested) ?? menuItems[0];
 
     return (
-        <div className={`flex flex-col`}>
-            <div
-                className={`flex w-full items-center justify-between py-5 pr-5`}>
-                <span className={`pl-5 text-4xl`}>Settings</span>
+        <div className="flex h-full min-h-0 flex-col overflow-hidden">
+            <div className="flex w-full shrink-0 items-center justify-between py-5 pr-5">
+                <span className="pl-5 text-4xl">Settings</span>
             </div>
-            <div
-                className={`grid grid-cols-[minmax(0,2fr)_minmax(0,7fr)] w-full h-full`}>
-                <div className={`flex w-full`}>
+            <div className="grid min-h-0 w-full flex-1 grid-cols-[minmax(0,2fr)_minmax(0,7fr)]">
+                <div className="flex min-h-0 w-full overflow-y-auto">
                     <SettingsMenuBar
                         menuItems={menuItems}
                         activeView={current?.view}
                     />
                 </div>
-                <div className="flex flex-col min-w-0">{current?.page}</div>
+                <div className="flex min-h-0 min-w-0 flex-col overflow-y-auto">
+                    {current?.page}
+                </div>
             </div>
         </div>
     );
