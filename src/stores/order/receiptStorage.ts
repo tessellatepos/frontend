@@ -1,19 +1,39 @@
 import { bigintReplacer, type Order } from "@tessellatepos/sdk";
 
-export type PaymentMethod = "CASH" | "TERMINAL" | "MOBILE_READER";
+/** "TENDER" is a plugin tender; its name is the snapshot's `tenderLabel`. */
+export type PaymentMethod = "CASH" | "TERMINAL" | "MOBILE_READER" | "TENDER";
 
 export interface ReceiptSnapshot {
     completedOrder: Order;
     paymentMethod: PaymentMethod | null;
     changeDueCents: bigint | null;
+    /** The plugin tender's label, for "TENDER" payments. */
+    tenderLabel?: string | null;
 }
 
 export const RECEIPT_STORAGE_KEY = "tessellate.completedReceipt";
+
+const PAYMENT_METHOD_LABEL: Record<string, string> = {
+    CASH: "Cash",
+    TERMINAL: "Card — Terminal",
+    MOBILE_READER: "Card — Mobile Reader",
+};
+
+/** A plugin tender shows its own label; the built-ins use the table. */
+export function paymentMethodLabel(
+    method: string | null,
+    tenderLabel: string | null,
+): string {
+    if (!method) return "Unknown";
+    if (method === "TENDER") return tenderLabel ?? "Plugin tender";
+    return PAYMENT_METHOD_LABEL[method] ?? method;
+}
 
 const VALID_PAYMENT_METHODS = new Set<string>([
     "CASH",
     "TERMINAL",
     "MOBILE_READER",
+    "TENDER",
 ]);
 
 function defaultSessionStorage(): Storage | null {
@@ -106,6 +126,7 @@ export function saveReceiptSnapshot(
             completedOrder: sanitizeOrderForReceipt(snapshot.completedOrder),
             paymentMethod: snapshot.paymentMethod,
             changeDueCents: snapshot.changeDueCents,
+            tenderLabel: snapshot.tenderLabel ?? null,
         };
         storage.setItem(
             RECEIPT_STORAGE_KEY,
@@ -146,6 +167,10 @@ export function loadReceiptSnapshot(
             completedOrder: parsed.completedOrder as Order,
             paymentMethod,
             changeDueCents: parseChangeDueCents(parsed.changeDueCents),
+            tenderLabel:
+                typeof parsed.tenderLabel === "string" && parsed.tenderLabel
+                    ? parsed.tenderLabel
+                    : null,
         };
     } catch {
         return null;
