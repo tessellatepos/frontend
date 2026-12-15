@@ -1,7 +1,7 @@
 {
     "name": "e2e-tab",
     "version": "0.0.3-alpha",
-    "description": "Test-only plugin: shows the plugin context in the cart sidebar.",
+    "description": "Test-only plugin: shows the plugin context in the cart sidebar and offers a PIN-checked house tab tender.",
     "license": "MIT",
     "type": "module",
     "main": "index.js",
@@ -10,7 +10,8 @@
     },
     "tessellate": {
         "permissions": [
-            "CART"
+            "CART",
+            "TENDER"
         ]
     }
 }

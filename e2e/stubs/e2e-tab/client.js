@@ -54,4 +54,35 @@ export default function register(plugin) {
                 title: "Mount A (order -1)",
             }),
     });
+
+    // The tender's input screen: a PIN pad reduced to one field.
+    plugin.register("ui", {
+        mount: PluginUIMountPoint.TENDER,
+        tenderId: "e2e-tab-house",
+        label: "House tab",
+        component: ({ submit }) => {
+            const [pin, setPin] = React.useState("");
+            const [error, setError] = React.useState("");
+            return React.createElement(
+                "div",
+                { style: box, "data-testid": "e2e-tab-pin" },
+                React.createElement("strong", null, "House tab: enter PIN"),
+                React.createElement("input", {
+                    "aria-label": "PIN",
+                    type: "password",
+                    value: pin,
+                    onChange: (e) => setPin(e.target.value),
+                }),
+                React.createElement(
+                    "button",
+                    {
+                        onClick: () =>
+                            submit({ pin }).catch((e) => setError(e.message)),
+                    },
+                    "Charge to tab",
+                ),
+                error && React.createElement("div", { role: "alert" }, error),
+            );
+        },
+    });
 }
