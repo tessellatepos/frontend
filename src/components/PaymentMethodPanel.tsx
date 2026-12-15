@@ -23,11 +23,9 @@ import { usePluginStore } from "@/stores/plugins/pluginStore.ts";
 import { parseBridgeReply } from "./mobileReaderBridge.ts";
 import {
     findTenderMount,
-    loadActiveProvider,
     loadTenders,
     payWithTender,
     recordedTenderLabel,
-    visibleTenders,
     type PluginTender,
 } from "./pluginTender.ts";
 
@@ -73,7 +71,6 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
     const isLocalTill = useSettingsStore((s) => s.deviceType) === "LOCAL";
 
     const [tenders, setTenders] = useState<PluginTender[]>([]);
-    const [provider, setProvider] = useState<string | null>(null);
     const [activeTender, setActiveTender] = useState<PluginTender | null>(null);
     const [authorizing, setAuthorizing] = useState<boolean>(false);
     const authorizingRef = useRef<boolean>(false);
@@ -89,19 +86,14 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
     }, []);
 
     // Plugin tenders are not card payments, so every till type lists them.
-    // The provider is read so a non-local provider hides them; a till cannot
-    // read it (settings:read), and then the backend's 409 answers instead.
+    // The backend returns only the tenders the active provider can record
+    // (none on Square), so the list is shown as is.
     useEffect(() => {
         let cancelled = false;
         void (async () => {
             try {
-                const [list, active] = await Promise.all([
-                    loadTenders(apiFetch),
-                    loadActiveProvider(apiFetch),
-                ]);
-                if (cancelled) return;
-                setTenders(list);
-                setProvider(active);
+                const list = await loadTenders(apiFetch);
+                if (!cancelled) setTenders(list);
             } catch (err) {
                 logger.error("Failed to load plugin tenders", err);
             }
@@ -402,7 +394,6 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
     }
 
     if (stage === "select") {
-        const listedTenders = visibleTenders(tenders, provider);
         return (
             <div className="flex flex-col gap-2">
                 <p className="font-medium">Select payment method</p>
@@ -419,7 +410,7 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
                             </Button>
                         </>
                     )}
-                    {listedTenders.map((tender) => (
+                    {tenders.map((tender) => (
                         <Button
                             key={`${tender.plugin}:${tender.id}`}
                             onClick={() => {
