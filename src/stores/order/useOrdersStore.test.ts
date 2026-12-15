@@ -20,8 +20,18 @@ describe("useOrdersStore", () => {
         assert.equal(useOrdersStore.getState().paymentMethod, "CASH");
         assert.equal(useOrdersStore.getState().changeDueCents, 250n);
         assert.equal(loadReceiptSnapshot()?.completedOrder.id, "ord-1");
+
+        useOrdersStore
+            .getState()
+            .setCompletedOrder(o, "TENDER", null, "House tab");
+        assert.equal(useOrdersStore.getState().paymentMethod, "TENDER");
+        assert.equal(useOrdersStore.getState().tenderLabel, "House tab");
+        assert.equal(loadReceiptSnapshot()?.tenderLabel, "House tab");
+
         useOrdersStore.getState().clearCompletedOrder();
         assert.equal(useOrdersStore.getState().completedOrder, null);
+        assert.equal(useOrdersStore.getState().paymentMethod, null);
+        assert.equal(useOrdersStore.getState().tenderLabel, null);
         assert.equal(loadReceiptSnapshot(), null);
     });
 });
