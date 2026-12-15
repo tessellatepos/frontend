@@ -179,7 +179,7 @@ export default function OnlineOrderDetail() {
                     {statusLabel(status)}
                     {refundable && (
                         <Button
-                            variant="destructive"
+                            variant="outline"
                             disabled={cancelingOrder}
                             onClick={() => void onRefund()}>
                             Refund order
