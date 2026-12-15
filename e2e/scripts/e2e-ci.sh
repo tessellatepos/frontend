@@ -51,7 +51,7 @@ HDB=${E2E_HARDENED_DB:-tessellate_e2e_ci_hardened}; HRDB=${E2E_HARDENED_REDIS_DB
 SDB=${E2E_SCRATCH_DB:-tessellate_e2e_ci_scratch};   SRDB=${E2E_SCRATCH_REDIS_DB:-6}
 BPORT=${E2E_BACKEND_PORT:-3101}; FPORT=${E2E_FRONTEND_PORT:-5201}
 NPORT=${E2E_NGINX_PORT:-8201}; NGINX_NAME=tessellate-e2e-nginx
-HBPORT=3112; HFPORT=5212; SPORT=3113; IDP_PORT=4412   # the specs' defaults (E2E_HARDENED_URL etc.)
+HBPORT=${E2E_HARDENED_BACKEND_PORT:-3112}; HFPORT=${E2E_HARDENED_FRONTEND_PORT:-5212}; SPORT=${E2E_SCRATCH_PORT:-3113}; IDP_PORT=${E2E_IDP_PORT:-4412}   # the specs' defaults (E2E_HARDENED_URL etc.)
 RUN="${E2E_RUN_DIR:-$FE/e2e/.run}"; mkdir -p "$RUN"
 
 # Dev-only secrets and switches the backend needs. Nothing here is a real credential; the local provider
@@ -123,6 +123,7 @@ prepare_cwd() { # <name> <plugin names...>
       signin-example) copy_plugin "$cwd" "$p" "$PLUGIN_EXAMPLE/signin-example" || return 1 ;;
       e2e-members) mkdir -p "$cwd/plugins/e2e-members"; cp "$FE/e2e/stubs/e2e-members/"* "$cwd/plugins/e2e-members/" ;;
       e2e-tall-settings) mkdir -p "$cwd/plugins/e2e-tall-settings"; cp -r "$FE/e2e/stubs/e2e-tall-settings/"* "$cwd/plugins/e2e-tall-settings/" ;;
+      e2e-tab) mkdir -p "$cwd/plugins/e2e-tab/dist"; cp "$FE/e2e/stubs/e2e-tab/package.json" "$FE/e2e/stubs/e2e-tab/index.js" "$cwd/plugins/e2e-tab/"; cp "$FE/e2e/stubs/e2e-tab/client.js" "$cwd/plugins/e2e-tab/dist/client.js" ;;
     esac
   done
 }
@@ -182,7 +183,7 @@ plugins_for() {
   case "$1" in
     wizard) echo "signin-example e2e-members" ;;
     journeys) echo "loyalty-sidebar" ;;
-    main) echo "loyalty-sidebar signin-example e2e-members e2e-tall-settings" ;;
+    main) echo "loyalty-sidebar signin-example e2e-members e2e-tall-settings e2e-tab" ;;
   esac
 }
 # The production image serves build/client behind nginx.conf and proxies the API and plugin routes to the

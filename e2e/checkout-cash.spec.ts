@@ -321,13 +321,12 @@ test.describe("checkout: cash", () => {
         await expect(page.getByText("Select payment method")).toBeVisible();
     });
 
-    test("[CASH-6] a LOCAL till offers cash and nothing else", async ({
+    test("[CASH-6] a LOCAL till offers cash (and plugin tenders) without card methods", async ({
         page,
         till,
     }) => {
         await checkoutTwoDollars(page, till.id);
         const panel = page.getByText("Select payment method").locator("..");
-        await expect(panel.getByRole("button")).toHaveCount(1);
         await expect(
             panel.getByRole("button", { name: "Cash", exact: true }),
         ).toBeVisible();
