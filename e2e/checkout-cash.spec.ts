@@ -321,15 +321,27 @@ test.describe("checkout: cash", () => {
         await expect(page.getByText("Select payment method")).toBeVisible();
     });
 
-    test("[CASH-6] a LOCAL till offers cash (and plugin tenders) without card methods", async ({
+    test("[CASH-6] a LOCAL till offers cash and backend plugin tenders without card methods", async ({
         page,
         till,
     }) => {
-        await checkoutTwoDollars(page, till.id);
+        await openTill(page, till.id);
+        await addToCart(page, "Coke");
+        await addToCart(page, "Lays Chips");
+        const tendersResp = page.waitForResponse(
+            (r) =>
+                r.url().includes("/api/v1/orders/tenders") &&
+                r.request().method() === "GET",
+        );
+        await startCheckout(page);
+        await expect(page.getByText("Creating order…")).toHaveCount(0);
+        const body = (await (await tendersResp).json()) as {
+            tenders?: Array<{ label: string }>;
+        };
+        const expected = ["Cash", ...(body.tenders ?? []).map((t) => t.label)];
         const panel = page.getByText("Select payment method").locator("..");
-        await expect(
-            panel.getByRole("button", { name: "Cash", exact: true }),
-        ).toBeVisible();
+        await expect(panel.getByRole("button")).toHaveCount(expected.length);
+        await expect(panel.getByRole("button")).toHaveText(expected);
         await expect(page.getByText(/Card — /)).toHaveCount(0);
     });
 
