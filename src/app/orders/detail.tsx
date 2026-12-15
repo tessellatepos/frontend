@@ -7,6 +7,7 @@ import {
     invoiceIsOpen,
     statusLabel,
 } from "@/app/settings/pages/payments/format.ts";
+import { PaymentsApiError } from "@/app/settings/pages/payments/api.ts";
 import { roleHasScope } from "@/utils/scopes.ts";
 import { useAuthStore } from "@/stores/auth/useAuthStore.ts";
 import {
@@ -17,7 +18,16 @@ import {
     getOnlineOrder,
     type OrderDetail,
 } from "./api.ts";
-import { customerLabel, isTransactionOrder } from "./format.ts";
+import {
+    canRefundOrder,
+    customerLabel,
+    isTransactionOrder,
+    orderStatus,
+    pluginTenders,
+    refundMessage,
+    tenderLabel,
+    tenderState,
+} from "./format.ts";
 import { CancelInvoiceDialog, CreateInvoiceDialog } from "./InvoiceDialogs.tsx";
 
 const when = (iso: string | null | undefined) =>
@@ -99,6 +109,40 @@ export default function OnlineOrderDetail() {
         order.payment_status !== "refunded" &&
         !invoiceOpen &&
         !livePayment;
+    const tenders = pluginTenders(order.tenders);
+    const status = orderStatus(
+        order.state,
+        order.payment_status,
+        order.tenders,
+    );
+    const refundable = canRefundOrder(
+        order.state,
+        order.tenders,
+        canCancelOrder,
+    );
+    const onRefund = async () => {
+        if (
+            !window.confirm(
+                `Refund ${formatMoney(order.totalMoney)} to the customer? The order will be canceled.`,
+            )
+        ) {
+            return;
+        }
+        setCancelingOrder(true);
+        try {
+            await cancelOrder(order.referenceId ?? order.id ?? orderId);
+            setError("");
+            reload();
+        } catch (err) {
+            setError(
+                err instanceof PaymentsApiError
+                    ? refundMessage(err.status, err.code)
+                    : failureMessage(err),
+            );
+        } finally {
+            setCancelingOrder(false);
+        }
+    };
     const onCancelOrder = async () => {
         if (!window.confirm("Cancel this unpaid order?")) return;
         setCancelingOrder(true);
@@ -132,7 +176,15 @@ export default function OnlineOrderDetail() {
                     </code>
                 </h1>
                 <span className="flex items-center gap-3 text-lg">
-                    {statusLabel(order.payment_status)}
+                    {statusLabel(status)}
+                    {refundable && (
+                        <Button
+                            variant="destructive"
+                            disabled={cancelingOrder}
+                            onClick={() => void onRefund()}>
+                            Refund order
+                        </Button>
+                    )}
                     {orderCancellable && (
                         <Button
                             variant="outline"
@@ -233,13 +285,36 @@ export default function OnlineOrderDetail() {
                 )}
             </section>
 
+            {tenders.length > 0 && (
+                <section
+                    aria-label="Tenders"
+                    className="flex flex-col gap-2">
+                    <h2 className="text-lg">Tenders</h2>
+                    <ul className="flex max-w-xl flex-col gap-1 text-sm">
+                        {tenders.map((t, i) => (
+                            <li
+                                key={t.id ?? i}
+                                className="flex justify-between border-b py-1">
+                                <span>{tenderLabel(t)}</span>
+                                <span>
+                                    {formatMoney(t.amountMoney)} ·{" "}
+                                    {tenderState(t)}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
+
             <section
                 aria-label="Payment attempts"
                 className="flex flex-col gap-2">
                 <h2 className="text-lg">Payment attempts</h2>
                 {order.payments.length === 0 ? (
                     <p className="text-sm text-gray-600">
-                        No payment has been attempted yet.
+                        {tenders.length > 0
+                            ? "No online payment attempts. See Tenders above."
+                            : "No payment has been attempted yet."}
                     </p>
                 ) : (
                     <table className="w-full text-left text-sm">
