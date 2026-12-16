@@ -45,3 +45,6 @@ yarn-error.log*
 /e2e/.results*
 /e2e/.report*
 /e2e/.run
+
+# CI source builds of sibling packages (.github/scripts/deps.mjs)
+/.ci-deps
