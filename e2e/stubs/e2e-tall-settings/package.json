@@ -1,0 +1,14 @@
+{
+    "name": "e2e-tall-settings",
+    "version": "0.0.3-alpha",
+    "description": "Test-only plugin: mounts a tall Settings tab to verify viewport overflow containment.",
+    "license": "MIT",
+    "type": "module",
+    "main": "index.js",
+    "engines": {
+        "tessellate": "0.0.3-alpha"
+    },
+    "tessellate": {
+        "permissions": []
+    }
+}

@@ -122,6 +122,7 @@ prepare_cwd() { # <name> <plugin names...>
       loyalty-sidebar) copy_plugin "$cwd" "$p" "$PLUGIN_EXAMPLE" || return 1 ;;
       signin-example) copy_plugin "$cwd" "$p" "$PLUGIN_EXAMPLE/signin-example" || return 1 ;;
       e2e-members) mkdir -p "$cwd/plugins/e2e-members"; cp "$FE/e2e/stubs/e2e-members/"* "$cwd/plugins/e2e-members/" ;;
+      e2e-tall-settings) mkdir -p "$cwd/plugins/e2e-tall-settings"; cp -r "$FE/e2e/stubs/e2e-tall-settings/"* "$cwd/plugins/e2e-tall-settings/" ;;
     esac
   done
 }
@@ -181,7 +182,7 @@ plugins_for() {
   case "$1" in
     wizard) echo "signin-example e2e-members" ;;
     journeys) echo "loyalty-sidebar" ;;
-    main) echo "loyalty-sidebar signin-example e2e-members" ;;
+    main) echo "loyalty-sidebar signin-example e2e-members e2e-tall-settings" ;;
   esac
 }
 # The production image serves build/client behind nginx.conf and proxies the API and plugin routes to the
