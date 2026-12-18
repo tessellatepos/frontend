@@ -66,39 +66,45 @@ jobs:
                     --health-cmd "redis-cli ping"
                     --health-interval 5s --health-timeout 5s --health-retries 10
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
                   path: frontend
                   persist-credentials: false
-            - uses: actions/checkout@v7
+            # A PR may name sdk or plugin-sdk refs to build from source (.github/scripts/deps.mjs).
+            # The workspace below already builds both checkouts, so only the refs differ.
+            - name: Read ci-deps.json
+              id: deps
+              working-directory: frontend
+              run: node .github/scripts/deps.mjs refs
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
                   repository: ${{ github.repository_owner }}/backend
                   ref: ${{ inputs.backend_ref || 'main' }}
                   token: ${{ secrets.E2E_CHECKOUT_TOKEN || github.token }}
                   path: backend
                   persist-credentials: false
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
                   repository: ${{ github.repository_owner }}/sdk
-                  ref: ${{ inputs.sdk_ref || 'main' }}
+                  ref: ${{ inputs.sdk_ref || steps.deps.outputs.sdk }}
                   token: ${{ secrets.E2E_CHECKOUT_TOKEN || github.token }}
                   path: sdk
                   persist-credentials: false
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
                   repository: ${{ github.repository_owner }}/plugin-sdk
-                  ref: ${{ inputs.plugin_sdk_ref || 'main' }}
+                  ref: ${{ inputs.plugin_sdk_ref || steps.deps.outputs.plugin_sdk }}
                   token: ${{ secrets.E2E_CHECKOUT_TOKEN || github.token }}
                   path: plugin-sdk
                   persist-credentials: false
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
                   repository: ${{ github.repository_owner }}/plugin-example
                   ref: ${{ inputs.plugin_ref || 'main' }}
                   token: ${{ secrets.E2E_CHECKOUT_TOKEN || github.token }}
                   path: plugin
                   persist-credentials: false
-            - uses: pnpm/setup@v2
+            - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2
               with:
                   version: 11.24.0
                   runtime: node@26
@@ -121,7 +127,7 @@ jobs:
                   E2E_NGINX: 1
             - name: Upload the Playwright report and server logs
               if: failure()
-              uses: actions/upload-artifact@v4
+              uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
               with:
                   name: playwright-report
                   path: |
