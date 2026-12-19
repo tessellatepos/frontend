@@ -5,6 +5,7 @@ import {
     RECEIPT_STORAGE_KEY,
     clearReceiptSnapshot,
     loadReceiptSnapshot,
+    paymentMethodLabel,
     resolveReceiptStorefrontPath,
     saveReceiptSnapshot,
 } from "./receiptStorage.ts";
@@ -161,5 +162,48 @@ describe("receiptStorage", () => {
         );
         assert.equal(resolveReceiptStorefrontPath("", null), "/");
         assert.equal(resolveReceiptStorefrontPath(undefined, ""), "/");
+    });
+});
+
+describe("plugin tender receipts", () => {
+    const order: Order = { id: "o1", locationId: "loc-1", discounts: [] };
+
+    it("round-trips the tender label with the TENDER method", () => {
+        const storage = makeMemoryStorage();
+        saveReceiptSnapshot(
+            {
+                completedOrder: order,
+                paymentMethod: "TENDER",
+                changeDueCents: null,
+                tenderLabel: "House account",
+            },
+            storage,
+        );
+        const loaded = loadReceiptSnapshot(storage);
+        assert.equal(loaded?.paymentMethod, "TENDER");
+        assert.equal(loaded?.tenderLabel, "House account");
+    });
+
+    it("has no tender label for built-in methods", () => {
+        const storage = makeMemoryStorage();
+        saveReceiptSnapshot(
+            {
+                completedOrder: order,
+                paymentMethod: "CASH",
+                changeDueCents: 0n,
+            },
+            storage,
+        );
+        assert.equal(loadReceiptSnapshot(storage)?.tenderLabel, null);
+    });
+
+    it("labels a tender receipt with the tender's label", () => {
+        assert.equal(
+            paymentMethodLabel("TENDER", "House account"),
+            "House account",
+        );
+        assert.equal(paymentMethodLabel("TENDER", null), "Plugin tender");
+        assert.equal(paymentMethodLabel("CASH", null), "Cash");
+        assert.equal(paymentMethodLabel(null, null), "Unknown");
     });
 });
