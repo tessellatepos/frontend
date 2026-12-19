@@ -59,7 +59,22 @@ export interface OnlineOrder {
     invoice: Invoice | null;
 }
 
+/** A tender recorded on the order; plugin tenders carry `pluginTender`. */
+export interface OrderTender {
+    id?: string;
+    type?: string;
+    amountMoney?: WireMoney;
+    pluginTender?: {
+        tenderId?: string;
+        pluginName?: string;
+        label?: string;
+        reference?: string;
+        reversedAt?: string;
+    };
+}
+
 export interface OrderDetail extends OnlineOrder {
+    tenders?: OrderTender[];
     invoiced_at: string | null;
     payments: Attempt[];
 }

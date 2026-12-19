@@ -1,10 +1,16 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+    canRefundOrder,
     customerLabel,
     deliveryNeed,
     isTransactionOrder,
+    orderStatus,
+    pluginTenders,
+    refundMessage,
     shortReference,
+    tenderLabel,
+    tenderState,
 } from "./format.ts";
 
 describe("customerLabel", () => {
@@ -73,5 +79,54 @@ describe("isTransactionOrder", () => {
             false,
         );
         assert.equal(isTransactionOrder(undefined, null), false);
+    });
+});
+
+const paid = { pluginTender: { label: "House tab" } };
+const reversed = {
+    pluginTender: { label: "House tab", reversedAt: "2026-12-15T00:00:00Z" },
+};
+
+describe("tender helpers", () => {
+    it("keeps only plugin tenders and names them", () => {
+        assert.deepEqual(pluginTenders([paid, {}]), [paid]);
+        assert.deepEqual(pluginTenders(undefined), []);
+        assert.equal(tenderLabel(paid), "House tab");
+        assert.equal(
+            tenderLabel({ pluginTender: { pluginName: "tab" } }),
+            "tab",
+        );
+        assert.equal(tenderLabel({ pluginTender: {} }), "Plugin");
+        assert.equal(tenderState(paid), "Paid");
+        assert.equal(tenderState(reversed), "Refunded");
+    });
+
+    it("works out refunded for a canceled order with reversed tenders", () => {
+        assert.equal(orderStatus("CANCELED", "unpaid", [reversed]), "refunded");
+        assert.equal(orderStatus("CANCELED", "unpaid", [paid]), "unpaid");
+        assert.equal(orderStatus("CANCELED", "unpaid", []), "unpaid");
+        assert.equal(orderStatus("COMPLETED", "paid", [paid]), "paid");
+    });
+
+    it("offers a refund only on a completed order with a live plugin tender", () => {
+        assert.equal(canRefundOrder("COMPLETED", [paid], true), true);
+        assert.equal(canRefundOrder("COMPLETED", [paid], false), false);
+        assert.equal(canRefundOrder("OPEN", [paid], true), false);
+        assert.equal(canRefundOrder("COMPLETED", [reversed], true), false);
+        assert.equal(canRefundOrder("COMPLETED", [{}], true), false);
+        assert.equal(canRefundOrder("COMPLETED", undefined, true), false);
+    });
+
+    it("words each refusal for a cashier", () => {
+        assert.match(
+            refundMessage(409, "refund_in_progress"),
+            /already running/,
+        );
+        assert.match(refundMessage(502, "reverse_failed"), /still paid/);
+        assert.match(refundMessage(502, undefined), /still paid/);
+        assert.match(refundMessage(409, "order_not_refundable"), /no longer/);
+        assert.match(refundMessage(409, "tender_unavailable"), /not available/);
+        assert.match(refundMessage(409, "payment_in_progress"), /in progress/);
+        assert.match(refundMessage(500, "other"), /could not be completed/);
     });
 });
