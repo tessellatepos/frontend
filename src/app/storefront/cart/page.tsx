@@ -37,8 +37,9 @@ export default function CartPage() {
             paidOrder: Order,
             method: PaymentMethod,
             changeDueCents?: bigint | null,
+            tenderLabel?: string | null,
         ) => {
-            setCompletedOrder(paidOrder, method, changeDueCents);
+            setCompletedOrder(paidOrder, method, changeDueCents, tenderLabel);
             clearCart();
             void navigate("/storefront/receipt");
         },

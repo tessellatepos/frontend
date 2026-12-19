@@ -1,5 +1,5 @@
 import { apiFetch } from "@/utils/apiFetch.ts";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Logger } from "tslog";
 import type { Order } from "@tessellatepos/sdk";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,19 @@ import { Spinner } from "@/components/ui/spinner";
 import { convertCentsToDollars, toBigIntAmount } from "@tessellatepos/sdk";
 import type { PaymentMethod } from "@/stores/order/useOrdersStore.ts";
 import { useSettingsStore } from "@/stores/settings/useSettingsStore.ts";
+import { PluginUIMountPoint } from "@tessellatepos/plugin-sdk";
+import { PluginHost } from "@/plugin-host/PluginHost.tsx";
+import { usePluginMounts } from "@/plugin-host/usePluginMounts.ts";
+import { usePluginStore } from "@/stores/plugins/pluginStore.ts";
 import { parseBridgeReply } from "./mobileReaderBridge.ts";
+import {
+    TenderError,
+    findTenderMount,
+    loadTenders,
+    payWithTender,
+    recordedTenderLabel,
+    type PluginTender,
+} from "./pluginTender.ts";
 
 const logger = new Logger();
 
@@ -28,7 +40,8 @@ type Stage =
     | "terminal-waiting"
     | "terminal-failed"
     | "mobile-waiting"
-    | "mobile-failed";
+    | "mobile-failed"
+    | "tender";
 
 type Props = {
     order: Order;
@@ -36,6 +49,7 @@ type Props = {
         order: Order,
         method: PaymentMethod,
         changeDueCents?: bigint | null,
+        tenderLabel?: string | null,
     ) => void;
 };
 
@@ -57,6 +71,17 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
     // A LOCAL till has no card hardware, so it offers cash only.
     const isLocalTill = useSettingsStore((s) => s.deviceType) === "LOCAL";
 
+    const [tenders, setTenders] = useState<PluginTender[]>([]);
+    const [activeTender, setActiveTender] = useState<PluginTender | null>(null);
+    const [authorizing, setAuthorizing] = useState<boolean>(false);
+    const authorizingRef = useRef<boolean>(false);
+    const tenderHeadingRef = useRef<HTMLParagraphElement | null>(null);
+    const alertRef = useRef<HTMLParagraphElement | null>(null);
+    const tenderButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+    const returnFocusKeyRef = useRef<string | null>(null);
+    const pluginsLoaded = usePluginStore((s) => s.loaded);
+    const tenderMounts = usePluginMounts(PluginUIMountPoint.TENDER);
+
     const totalCents = toBigIntAmount(order.totalMoney?.amount);
 
     useEffect(() => {
@@ -64,6 +89,79 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
             if (pollTimeoutRef.current) clearTimeout(pollTimeoutRef.current);
         };
     }, []);
+
+    // Plugin tenders are not card payments, so every till type lists them.
+    // The backend returns only the tenders the active provider can record
+    // (none on Square), so the list is shown as is.
+    useEffect(() => {
+        let cancelled = false;
+        void (async () => {
+            try {
+                const list = await loadTenders(apiFetch);
+                if (!cancelled) setTenders(list);
+            } catch (err) {
+                logger.error("Failed to load plugin tenders", err);
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    useEffect(() => {
+        if (stage === "tender" && activeTender) {
+            tenderHeadingRef.current?.focus();
+        } else if (stage === "select" && returnFocusKeyRef.current) {
+            const key = returnFocusKeyRef.current;
+            returnFocusKeyRef.current = null;
+            tenderButtonRefs.current.get(key)?.focus();
+        }
+    }, [stage, activeTender]);
+
+    useEffect(() => {
+        if (stage === "tender" && errorMessage) {
+            alertRef.current?.focus();
+        }
+    }, [stage, errorMessage]);
+
+    // Handed to the tender's mount as `submit`. Resolves once the order is
+    // paid; rejects with the plugin's reason (a decline) or a mapped message.
+    const submitTender = useCallback(
+        async (tender: PluginTender, input?: unknown) => {
+            if (authorizingRef.current) {
+                throw new Error("A payment is already being authorized");
+            }
+            authorizingRef.current = true;
+            setAuthorizing(true);
+            setErrorMessage("");
+            try {
+                const paid = await payWithTender({
+                    fetchFn: apiFetch,
+                    orderId: order.id ?? "",
+                    tenderId: tender.id,
+                    input,
+                    deviceId,
+                });
+                onPaid(
+                    paid,
+                    "TENDER",
+                    null,
+                    recordedTenderLabel(paid, tender.id) ?? tender.label,
+                );
+            } catch (err) {
+                const mapped =
+                    err instanceof TenderError
+                        ? err
+                        : new TenderError("Payment failed", 0, "unknown");
+                setErrorMessage(mapped.message);
+                throw mapped;
+            } finally {
+                authorizingRef.current = false;
+                setAuthorizing(false);
+            }
+        },
+        [order.id, deviceId, onPaid],
+    );
 
     async function submitCashPayment() {
         setSubmitting(true);
@@ -260,6 +358,72 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
         );
     }
 
+    if (stage === "tender" && activeTender) {
+        const tender = activeTender;
+        const mount = findTenderMount(tenderMounts, tender);
+        const submit = (input: unknown) => submitTender(tender, input);
+        return (
+            <div className="flex flex-col gap-2">
+                <p
+                    ref={tenderHeadingRef}
+                    tabIndex={-1}
+                    className="font-medium focus:outline-none">
+                    {tender.label}
+                </p>
+                <div
+                    inert={authorizing}
+                    aria-busy={authorizing}>
+                    {!pluginsLoaded ? (
+                        <Spinner />
+                    ) : mount ? (
+                        <PluginHost
+                            mount={PluginUIMountPoint.TENDER}
+                            pluginName={mount.pluginName}
+                            entryKey={mount.key}
+                            orderId={order.id}
+                            componentProps={{ order, submit }}
+                        />
+                    ) : (
+                        <Button
+                            onClick={() =>
+                                void submit(undefined).catch(() => {})
+                            }>
+                            Pay with {tender.label}
+                        </Button>
+                    )}
+                </div>
+                {authorizing && (
+                    <div
+                        className="flex items-center gap-2"
+                        role="status">
+                        <Spinner />
+                        <p>Waiting for {tender.label} to authorize…</p>
+                    </div>
+                )}
+                {errorMessage && (
+                    <p
+                        ref={alertRef}
+                        tabIndex={-1}
+                        className="text-destructive text-sm focus:outline-none"
+                        role="alert">
+                        {errorMessage}
+                    </p>
+                )}
+                <Button
+                    variant="outline"
+                    disabled={authorizing}
+                    onClick={() => {
+                        returnFocusKeyRef.current = `${tender.plugin}:${tender.id}`;
+                        setErrorMessage("");
+                        setActiveTender(null);
+                        setStage("select");
+                    }}>
+                    Choose another method
+                </Button>
+            </div>
+        );
+    }
+
     if (stage === "select") {
         return (
             <div className="flex flex-col gap-2">
@@ -277,6 +441,25 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
                             </Button>
                         </>
                     )}
+                    {tenders.map((tender) => {
+                        const key = `${tender.plugin}:${tender.id}`;
+                        return (
+                            <Button
+                                key={key}
+                                ref={(el) => {
+                                    if (el)
+                                        tenderButtonRefs.current.set(key, el);
+                                    else tenderButtonRefs.current.delete(key);
+                                }}
+                                onClick={() => {
+                                    setErrorMessage("");
+                                    setActiveTender(tender);
+                                    setStage("tender");
+                                }}>
+                                {tender.label}
+                            </Button>
+                        );
+                    })}
                 </div>
             </div>
         );
