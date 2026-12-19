@@ -4,7 +4,11 @@ import { type ReactNode, useEffect } from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import * as sdk from "@tessellatepos/sdk";
 import * as pluginSdk from "@tessellatepos/plugin-sdk";
-import { FrontendPlugin, type PluginManifest } from "@tessellatepos/plugin-sdk";
+import {
+    FrontendPlugin,
+    type PluginManifest,
+    type PluginPermission,
+} from "@tessellatepos/plugin-sdk";
 import { exposeSharedModules } from "@tessellatepos/plugin-sdk/host";
 import { useSettingsStore } from "@/stores/settings/useSettingsStore.ts";
 import {
@@ -90,7 +94,12 @@ export function PluginLoader({ children }: { children: ReactNode }) {
                                     name: p.name,
                                     version: p.version,
                                     main: "",
-                                    tessellate: { permissions: [] },
+                                    // The tender check in FrontendPlugin reads this, so it must
+                                    // carry what the plugin declared.
+                                    tessellate: {
+                                        permissions:
+                                            p.permissions as PluginPermission[],
+                                    },
                                 };
 
                                 const frontendPlugin = new FrontendPlugin(

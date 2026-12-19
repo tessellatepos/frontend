@@ -1,0 +1,16 @@
+{
+    "name": "e2e-tab",
+    "version": "0.0.3-alpha",
+    "description": "Test-only plugin: shows the plugin context in the cart sidebar.",
+    "license": "MIT",
+    "type": "module",
+    "main": "index.js",
+    "engines": {
+        "tessellate": "0.0.3-alpha"
+    },
+    "tessellate": {
+        "permissions": [
+            "CART"
+        ]
+    }
+}

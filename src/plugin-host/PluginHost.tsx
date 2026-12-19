@@ -1,4 +1,8 @@
-import type { PluginUIMountPoint } from "@tessellatepos/plugin-sdk";
+import type {
+    PluginContext,
+    PluginUIMountPoint,
+} from "@tessellatepos/plugin-sdk";
+import type { ComponentType } from "react";
 import { PluginErrorBoundary } from "./PluginErrorBoundary.tsx";
 import { PluginContextProvider } from "./PluginContextProvider.tsx";
 import { usePluginMounts } from "./usePluginMounts.ts";
@@ -11,6 +15,10 @@ interface Props {
     path?: string;
     /** Restrict to one registration, by `ResolvedMount.key`. */
     entryKey?: string;
+    /** The order being paid; sets `context.orderId` (CHECKOUT_FOOTER). */
+    orderId?: string | null;
+    /** Extra props for the mount's component (a TENDER mount's order and submit). */
+    componentProps?: Record<string, unknown>;
 }
 
 /**
@@ -19,7 +27,14 @@ interface Props {
  * PluginContext scoped to its own name. Renders nothing when no
  * plugins are registered for the mount point.
  */
-export function PluginHost({ mount, pluginName, path, entryKey }: Props) {
+export function PluginHost({
+    mount,
+    pluginName,
+    path,
+    entryKey,
+    orderId,
+    componentProps,
+}: Props) {
     const entries = usePluginMounts(mount, pluginName, path).filter(
         (entry) => !entryKey || entry.key === entryKey,
     );
@@ -29,13 +44,22 @@ export function PluginHost({ mount, pluginName, path, entryKey }: Props) {
     return (
         <>
             {entries.map(({ key, pluginName: name, def }) => {
-                const Component = def.component;
+                const Component = def.component as ComponentType<
+                    { context: PluginContext } & Record<string, unknown>
+                >;
                 return (
                     <PluginErrorBoundary
                         key={key}
                         pluginName={name}>
-                        <PluginContextProvider pluginName={name}>
-                            {(context) => <Component context={context} />}
+                        <PluginContextProvider
+                            pluginName={name}
+                            orderId={orderId}>
+                            {(context) => (
+                                <Component
+                                    {...componentProps}
+                                    context={context}
+                                />
+                            )}
                         </PluginContextProvider>
                     </PluginErrorBoundary>
                 );

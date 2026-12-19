@@ -233,7 +233,10 @@ export default function CartPage() {
                         </div>
                     )}
 
-                    <PluginHost mount={PluginUIMountPoint.CHECKOUT_FOOTER} />
+                    <PluginHost
+                        mount={PluginUIMountPoint.CHECKOUT_FOOTER}
+                        orderId={order?.id}
+                    />
                 </aside>
             </div>
         </div>
