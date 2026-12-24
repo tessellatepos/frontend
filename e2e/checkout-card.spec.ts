@@ -362,6 +362,91 @@ test.describe("Mobile reader tender (bridge)", () => {
         expect(order.tenders![0].type).toBe("CARD");
     });
 
+    test("[audit] approval after native retry reaches receipt", async ({
+        page,
+    }) => {
+        await installBridge(page);
+        await checkoutThreeDollars(page, reader);
+        await page
+            .getByRole("button", { name: "Card — Mobile Reader" })
+            .click();
+        await expect(
+            page.getByText("Waiting for Mobile Reader…"),
+        ).toBeVisible();
+        const orderId = JSON.parse((await posted(page))[0]).orderId;
+        await sendFromApp(page, {
+            type: "PAYMENT_FAILED",
+            orderId,
+            reason: "Card declined",
+        });
+        await expect(page.getByText("Card declined")).toBeVisible();
+        await sendFromApp(page, {
+            type: "PAYMENT_RESULT",
+            orderId,
+            paymentId: "sandbox-payment-1",
+        });
+        await expect(page).toHaveURL(/\/storefront\/receipt$/);
+    });
+
+    test("a late reader approval interrupts cash and can be confirmed", async ({
+        page,
+    }) => {
+        await installBridge(page);
+        await checkoutThreeDollars(page, reader);
+        await page
+            .getByRole("button", { name: "Card — Mobile Reader" })
+            .click();
+        const orderId = JSON.parse((await posted(page))[0]).orderId;
+        await sendFromApp(page, {
+            type: "PAYMENT_FAILED",
+            orderId,
+            reason: "Card declined",
+        });
+        await expect(page.getByText("Card declined")).toBeVisible();
+        await page.getByRole("button", { name: "Try again" }).click();
+        await expect(page.getByText("Select payment method")).toBeVisible();
+        await page.getByRole("button", { name: "Cash", exact: true }).click();
+        await expect(page.getByRole("dialog")).toBeVisible();
+        await sendFromApp(page, {
+            type: "PAYMENT_RESULT",
+            orderId,
+            paymentId: "sandbox-payment-2",
+        });
+        await expect(page.getByText(/sandbox-payment-2/)).toBeVisible();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await page
+            .getByRole("button", { name: "Confirm reader payment" })
+            .click();
+        await expect(page).toHaveURL(/\/storefront\/receipt$/);
+    });
+
+    test("a lost confirmation response recovers the recorded card without another POST", async ({
+        page,
+    }) => {
+        await installBridge(page);
+        await checkoutThreeDollars(page, reader);
+        await page
+            .getByRole("button", { name: "Card — Mobile Reader" })
+            .click();
+        const orderId = JSON.parse((await posted(page))[0]).orderId;
+        let requests = 0;
+        await page.route("**/pay-mobile-reader", async (route) => {
+            requests++;
+            const result = await route.fetch();
+            expect(result.ok()).toBeTruthy();
+            await route.abort();
+        });
+        await sendFromApp(page, {
+            type: "PAYMENT_RESULT",
+            orderId,
+            paymentId: "sandbox-payment-3",
+        });
+        await page.getByRole("button", { name: "Retry confirmation" }).click();
+        await expect(page).toHaveURL(/\/storefront\/receipt$/);
+        expect(requests).toBe(1);
+        expect(await posted(page)).toHaveLength(1);
+    });
+
     test("[MR-4] PAYMENT_FAILED shows the reason and Try again returns to the methods", async ({
         page,
     }) => {

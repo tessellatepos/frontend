@@ -1,7 +1,7 @@
 /** What the POS app answers after a card charge on the reader. */
 export type BridgeReply =
     | { type: "PAYMENT_RESULT"; paymentId: string }
-    | { type: "PAYMENT_FAILED"; reason: string };
+    | { type: "PAYMENT_FAILED"; reason: string; unknown?: boolean };
 
 /** The parts of a `message` event the decision depends on. */
 export interface BridgeEventLike {
@@ -65,6 +65,7 @@ export function parseBridgeReply(
     if (message.type === "PAYMENT_FAILED") {
         return {
             type: "PAYMENT_FAILED",
+            ...(message.unknown === true && { unknown: true }),
             reason:
                 typeof message.reason === "string" && message.reason
                     ? message.reason
