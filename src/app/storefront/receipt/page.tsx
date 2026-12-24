@@ -13,6 +13,7 @@ import {
 } from "@/stores/order/receiptStorage.ts";
 import { useSettingsStore } from "@/stores/settings/useSettingsStore.ts";
 import { getStoredDeviceId } from "@/utils/apiFetch.ts";
+import { orderLineKey } from "@/utils/cart/lineKey.ts";
 import { PluginHost } from "@/plugin-host/PluginHost.tsx";
 
 export default function ReceiptPage() {
@@ -56,9 +57,9 @@ export default function ReceiptPage() {
                 <Separator />
 
                 <div className="flex flex-col gap-1">
-                    {completedOrder.lineItems?.map((item: CartItemType) => (
+                    {completedOrder.lineItems?.map((item: CartItemType, i) => (
                         <div
-                            key={item.itemId ?? item.name}
+                            key={orderLineKey(item, i)}
                             className="flex justify-between text-sm">
                             <span>
                                 {item.quantity?.toString()}×{" "}

@@ -31,6 +31,54 @@ afterEach(() => {
 });
 
 describe("PluginHost", () => {
+    it("raises the existing line when a plugin adds a bare item", () => {
+        let ctx: PluginContext | undefined;
+        const Grab = ({ context }: { context: PluginContext }) => {
+            ctx = context;
+            return null;
+        };
+        usePluginStore.setState({
+            loaded: true,
+            plugins: [pluginMeta("adder")],
+            uiMounts: { adder: [{ mount: sidebar, component: Grab }] },
+        });
+        show(<PluginHost mount={sidebar} />);
+        act(() =>
+            useCartStore.getState().addQuantity({
+                id: "coffee",
+                priceMoney: { amount: 500n, currency: "CAD" },
+            }),
+        );
+        act(() => ctx!.cart.addQuantity({ id: "coffee" }));
+        const lines = useCartStore.getState().cart.getItems();
+        assert.equal(lines.length, 1);
+        assert.equal(lines[0].quantity, 2n);
+        assert.equal(ctx!.cart.getTotal(), 1000n);
+    });
+
+    it("lets a plugin read the current cart through a context it kept", () => {
+        let kept: PluginContext | undefined;
+        const Keep = ({ context }: { context: PluginContext }) => {
+            kept ??= context; // the first context, held as across an await
+            return null;
+        };
+        usePluginStore.setState({
+            loaded: true,
+            plugins: [pluginMeta("keeper")],
+            uiMounts: { keeper: [{ mount: sidebar, component: Keep }] },
+        });
+        show(<PluginHost mount={sidebar} />);
+        assert.equal(kept!.cart.getItems().length, 0);
+        const coffee = (amount: bigint) => ({
+            id: "coffee",
+            priceMoney: { amount, currency: "CAD" as const },
+        });
+        act(() => useCartStore.getState().addQuantity(coffee(500n)));
+        act(() => useCartStore.getState().addQuantity(coffee(700n)));
+        assert.equal(kept!.cart.getItems().length, 2);
+        assert.equal(kept!.cart.getTotal(), 1200n);
+    });
+
     it("scopes customer by CUSTOMER grant, sorts CART_SIDEBAR mounts, and clears on reset", () => {
         useCartStore.getState().setCustomer({ id: "c1" } as Customer);
         useOrdersStore

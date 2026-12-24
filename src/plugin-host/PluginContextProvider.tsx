@@ -61,6 +61,7 @@ export function PluginContextProvider({
         () =>
             buildPluginContext({
                 cart,
+                getCart: () => useCartStore.getState().cart,
                 addQuantity,
                 removeQuantity,
                 removeItem,

@@ -18,6 +18,7 @@ import {
     type PaymentMethod,
 } from "@/stores/order/useOrdersStore.ts";
 import { useCartStore } from "@/stores/cart/useCartStore.ts";
+import { orderLineKey } from "@/utils/cart/lineKey.ts";
 import { PluginHost } from "@/plugin-host/PluginHost.tsx";
 
 const logger = new Logger();
@@ -177,9 +178,9 @@ export default function CartPage() {
 
                     {order && !loading && !error && (
                         <div className="flex flex-col divide-y divide-gray-200 rounded-lg bg-white shadow-sm dark:divide-gray-700 dark:bg-gray-800">
-                            {order.lineItems?.map((item: CartItemType) => (
+                            {order.lineItems?.map((item: CartItemType, i) => (
                                 <div
-                                    key={item.itemId ?? item.name}
+                                    key={orderLineKey(item, i)}
                                     className="p-2">
                                     <CartItem
                                         item={item}
