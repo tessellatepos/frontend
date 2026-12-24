@@ -139,3 +139,54 @@ it("stops listening when the order changes", async () => {
     await send(tx.approval, { ...tx.approval, orderId: "other" });
     assert.deepEqual(confirmations, []);
 });
+
+it("retries the same ID only when the first request never reached the order", async () => {
+    const { send, click, starts, confirmations, receipts } = await setup(
+        window,
+        true,
+    );
+    await send(tx.approval);
+    globalThis.fetch = (async (url, init) => {
+        if (String(url).endsWith("/pay-mobile-reader")) {
+            confirmations.push(JSON.parse(String(init?.body)).paymentId);
+            return Response.json({ id: order.id, state: "COMPLETED" });
+        }
+        return Response.json({ id: order.id, state: "OPEN" });
+    }) as typeof fetch;
+    await click("Retry confirmation");
+    await waitFor(() => assert.deepEqual(receipts, tx.receipts));
+    assert.deepEqual(confirmations, [
+        tx.approval.paymentId,
+        tx.approval.paymentId,
+    ]);
+    assert.equal(starts.length, 1);
+});
+
+it("blocks a competing terminal completion and keeps the reader ID visible", async () => {
+    const { send, click, receipts, confirmations } = await setup(window);
+    await send(tx.decline);
+    await click("Try again");
+    let complete!: (response: Response) => void;
+    globalThis.fetch = () =>
+        new Promise<Response>((resolve) => {
+            complete = resolve;
+        });
+    await click("Card — Terminal");
+    await send(tx.approval);
+    await act(async () => {
+        complete(Response.json({ status: "COMPLETED" }));
+    });
+    screen.getByText(/Another payment was recorded/);
+    screen.getByText(/sq-pay-retry/);
+    assert.ok(!screen.queryByRole("button"));
+    assert.deepEqual(receipts, []);
+    assert.deepEqual(confirmations, []);
+});
+
+it("shows both IDs when two distinct approvals arrive before confirmation", async () => {
+    const { send, receipts } = await setup(document);
+    await send(tx.approval, { ...tx.approval, paymentId: "another-id" });
+    screen.getByText(/sq-pay-retry, another-id/);
+    assert.deepEqual(receipts, []);
+    assert.ok(!screen.queryByRole("button"));
+});

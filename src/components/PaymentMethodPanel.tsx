@@ -73,17 +73,19 @@ function OrderPayment({ order, onPaid: notifyPaid }: Props) {
     const approval = useRef<string | null>(null);
     const finished = useRef(false);
     const confirming = useRef(false);
+    const postedConfirmation = useRef(false);
     const [review, setReview] = useState<
-        "late" | "confirming" | "retry" | "unknown" | null
+        "conflict" | "late" | "confirming" | "retry" | "unknown" | null
     >(null);
     const [paymentIds, setPaymentIds] = useState<string[]>([]);
     const onPaid = useCallback<Props["onPaid"]>(
         (paid, method, ...details) => {
-            if (
-                finished.current ||
-                (approval.current && method !== "MOBILE_READER")
-            )
+            if (finished.current) return;
+            if (approval.current && method !== "MOBILE_READER") {
+                setReview("conflict");
+                finished.current = true;
                 return;
+            }
             finished.current = true;
             notifyPaid(paid, method, ...details);
         },
@@ -322,15 +324,22 @@ function OrderPayment({ order, onPaid: notifyPaid }: Props) {
                         if (
                             !card ||
                             card.type !== "CARD" ||
-                            (card.paymentId && card.paymentId !== paymentId)
-                        )
-                            throw new Error("Different payment recorded");
+                            (card.paymentId
+                                ? card.paymentId !== paymentId
+                                : !postedConfirmation.current)
+                        ) {
+                            setReview("conflict");
+                            finished.current = true;
+                            return;
+                        }
                         onPaid(existing, "MOBILE_READER");
                         return;
                     }
                     if (existing.state !== "OPEN")
                         throw new Error("Order is not open");
                 }
+                if (finished.current) return;
+                postedConfirmation.current = true;
                 const response = await apiFetch(path + "/pay-mobile-reader", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
@@ -344,7 +353,7 @@ function OrderPayment({ order, onPaid: notifyPaid }: Props) {
                 onPaid(paid, "MOBILE_READER");
             } catch (err) {
                 logger.error("Failed to confirm mobile reader payment", err);
-                setReview("retry");
+                if (!finished.current) setReview("retry");
             } finally {
                 confirming.current = false;
             }
@@ -442,6 +451,7 @@ function OrderPayment({ order, onPaid: notifyPaid }: Props) {
     }
     if (review) {
         const multiple = paymentIds.length > 1;
+        const conflict = review === "conflict" || multiple;
         return (
             <div className="flex flex-col gap-2">
                 <p
@@ -449,11 +459,13 @@ function OrderPayment({ order, onPaid: notifyPaid }: Props) {
                     className="font-medium">
                     {multiple
                         ? "Multiple reader approvals"
-                        : review === "late"
-                          ? "Reader approved after you changed methods"
-                          : review === "retry"
-                            ? "Could not confirm reader payment"
-                            : "Confirming reader payment…"}
+                        : conflict
+                          ? "Another payment was recorded. Reconcile both payments."
+                          : review === "late"
+                            ? "Reader approved after you changed methods"
+                            : review === "retry"
+                              ? "Could not confirm reader payment"
+                              : "Confirming reader payment…"}
                 </p>
                 <p>Payment ID: {paymentIds.join(", ")}</p>
                 {review === "confirming" && !multiple ? (
@@ -464,7 +476,7 @@ function OrderPayment({ order, onPaid: notifyPaid }: Props) {
                             Do not charge again. Check Square and any other
                             payment before continuing.
                         </p>
-                        {!multiple && (
+                        {!conflict && (
                             <Button
                                 disabled={
                                     submitting ||
