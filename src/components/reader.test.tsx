@@ -190,3 +190,43 @@ it("shows both IDs when two distinct approvals arrive before confirmation", asyn
     assert.deepEqual(receipts, []);
     assert.ok(!screen.queryByRole("button"));
 });
+
+const noCharge = "No charge in Square, choose another method";
+const unknown = {
+    ...tx.decline,
+    reason: "Payment status unknown. Check Square before charging again.",
+    unknown: true,
+};
+
+it("keeps listening after checking Square and interrupts cash on the same order", async () => {
+    const { send, click, starts, confirmations, receipts } =
+        await setup(document);
+    await send(unknown);
+    screen.getByText(/\$5\.00/);
+    await click(noCharge);
+    await click("Cash");
+    screen.getByRole("dialog");
+    await send(tx.approval);
+    assert.ok(!screen.queryByRole("dialog"));
+    screen.getByText(/sq-pay-retry/);
+    assert.deepEqual(confirmations, []);
+    await click("Confirm reader payment");
+    await waitFor(() => assert.deepEqual(receipts, tx.receipts));
+    assert.deepEqual(starts, [tx.start]);
+});
+
+it("keeps both IDs visible if the reader is restarted after an unknown outcome", async () => {
+    const { send, click, starts, confirmations, receipts } =
+        await setup(window);
+    await send(unknown);
+    await click(noCharge);
+    await click("Card — Mobile Reader");
+    assert.deepEqual(starts, [tx.start, tx.retry]);
+    await send(tx.approval);
+    await send({ ...tx.approval, paymentId: "second-id" });
+    screen.getByText("Multiple reader approvals");
+    screen.getByText(/sq-pay-retry, second-id/);
+    assert.ok(!screen.queryByRole("button"));
+    assert.deepEqual(receipts, []);
+    assert.deepEqual(confirmations, []);
+});

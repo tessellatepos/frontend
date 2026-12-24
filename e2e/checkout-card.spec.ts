@@ -420,6 +420,43 @@ test.describe("Mobile reader tender (bridge)", () => {
         await expect(page).toHaveURL(/\/storefront\/receipt$/);
     });
 
+    test("checking Square after a timeout keeps the same order open for a late approval", async ({
+        page,
+    }) => {
+        await installBridge(page);
+        await checkoutThreeDollars(page, reader);
+        await page
+            .getByRole("button", { name: "Card — Mobile Reader" })
+            .click();
+        const orderId = JSON.parse((await posted(page))[0]).orderId;
+        await sendFromApp(page, {
+            type: "PAYMENT_FAILED",
+            unknown: true,
+            orderId,
+            reason: "Payment status unknown. Check Square before charging again.",
+        });
+        await expect(page.getByText(/this order.*\$3\.00/)).toBeVisible();
+        await page
+            .getByRole("button", {
+                name: "No charge in Square, choose another method",
+            })
+            .click();
+        await page.getByRole("button", { name: "Cash", exact: true }).click();
+        await expect(page.getByRole("dialog")).toBeVisible();
+        await sendFromApp(page, {
+            type: "PAYMENT_RESULT",
+            orderId,
+            paymentId: "sandbox-late",
+        });
+        await expect(page.getByText(/sandbox-late/)).toBeVisible();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await page
+            .getByRole("button", { name: "Confirm reader payment" })
+            .click();
+        await expect(page).toHaveURL(/\/storefront\/receipt$/);
+        expect(await receiptOrderId(page)).toBe(orderId);
+    });
+
     test("a lost confirmation response recovers the recorded card without another POST", async ({
         page,
     }) => {

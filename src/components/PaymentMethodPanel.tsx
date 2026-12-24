@@ -70,6 +70,9 @@ export default function PaymentMethodPanel(props: Props) {
 
 function OrderPayment({ order, onPaid: notifyPaid }: Props) {
     const listening = useRef(false);
+    // After checking Square, a new reader attempt and a late result can
+    // share an order ID. Keep both visible for reconciliation.
+    const checkedUnknown = useRef(false);
     const approval = useRef<string | null>(null);
     const finished = useRef(false);
     const confirming = useRef(false);
@@ -388,6 +391,7 @@ function OrderPayment({ order, onPaid: notifyPaid }: Props) {
                 }
                 approval.current = reply.paymentId;
                 if (
+                    checkedUnknown.current ||
                     stage === "cash" ||
                     stage === "tender" ||
                     stage === "terminal-waiting" ||
@@ -447,7 +451,31 @@ function OrderPayment({ order, onPaid: notifyPaid }: Props) {
     }
 
     if (review === "unknown") {
-        return <p role="alert">{errorMessage}</p>;
+        return (
+            <div className="flex flex-col gap-3">
+                <p
+                    role="alert"
+                    className="font-medium">
+                    {errorMessage}
+                </p>
+                <p>
+                    Look for this order’s payment of $
+                    {convertCentsToDollars(totalCents)} in Square. Only continue
+                    if you find no charge.
+                </p>
+                <Button
+                    className="h-auto whitespace-normal"
+                    onClick={() => {
+                        if (approval.current) return;
+                        checkedUnknown.current = true;
+                        setErrorMessage("");
+                        setReview(null);
+                        setStage("select");
+                    }}>
+                    No charge in Square, choose another method
+                </Button>
+            </div>
+        );
     }
     if (review) {
         const multiple = paymentIds.length > 1;
@@ -462,7 +490,7 @@ function OrderPayment({ order, onPaid: notifyPaid }: Props) {
                         : conflict
                           ? "Another payment was recorded. Reconcile both payments."
                           : review === "late"
-                            ? "Reader approved after you changed methods"
+                            ? "Late reader approval"
                             : review === "retry"
                               ? "Could not confirm reader payment"
                               : "Confirming reader payment…"}
