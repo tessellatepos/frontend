@@ -457,7 +457,7 @@ test.describe("Mobile reader tender (bridge)", () => {
         expect(await receiptOrderId(page)).toBe(orderId);
     });
 
-    test("a lost confirmation response recovers the recorded card without another POST", async ({
+    test("a lost confirmation response is recovered by repeating the same confirmation", async ({
         page,
     }) => {
         await installBridge(page);
@@ -469,6 +469,8 @@ test.describe("Mobile reader tender (bridge)", () => {
         let requests = 0;
         await page.route("**/pay-mobile-reader", async (route) => {
             requests++;
+            if (requests > 1) return route.continue();
+            // The backend records the payment but the response never arrives.
             const result = await route.fetch();
             expect(result.ok()).toBeTruthy();
             await route.abort();
@@ -480,8 +482,73 @@ test.describe("Mobile reader tender (bridge)", () => {
         });
         await page.getByRole("button", { name: "Retry confirmation" }).click();
         await expect(page).toHaveURL(/\/storefront\/receipt$/);
-        expect(requests).toBe(1);
+        // The first POST was recorded; the repeat is answered with that order.
+        expect(requests).toBe(2);
         expect(await posted(page)).toHaveLength(1);
+        const order = (await (
+            await http.get(`/api/v1/orders/${await receiptOrderId(page)}`)
+        ).json()) as WireOrder;
+        expect(order.tenders).toHaveLength(1);
+    });
+
+    test("a 409 for a canceled order shows the backend reason and no retry", async ({
+        page,
+    }) => {
+        await installBridge(page);
+        await checkoutThreeDollars(page, reader);
+        await page
+            .getByRole("button", { name: "Card — Mobile Reader" })
+            .click();
+        const orderId = JSON.parse((await posted(page))[0]).orderId as string;
+        // Cancellation is a gateway-only route; answer as the backend does.
+        await page.route("**/pay-mobile-reader", (route) =>
+            route.fulfill({
+                status: 409,
+                json: { message: "Order is canceled" },
+            }),
+        );
+        await sendFromApp(page, {
+            type: "PAYMENT_RESULT",
+            orderId,
+            paymentId: "sandbox-canceled",
+        });
+        await expect(page.getByText("Order is canceled")).toBeVisible();
+        await expect(page.getByText(/sandbox-canceled/)).toBeVisible();
+        await expect(page.getByText(/Do not charge again/)).toBeVisible();
+        await expect(
+            page.getByRole("button", { name: /Retry confirmation/ }),
+        ).toHaveCount(0);
+        await expect(
+            page.getByText(/Another payment was recorded/),
+        ).toHaveCount(0);
+    });
+
+    test("an order paid with another payment shows the backend reason and no retry", async ({
+        page,
+    }) => {
+        await installBridge(page);
+        await checkoutThreeDollars(page, reader);
+        await page
+            .getByRole("button", { name: "Card — Mobile Reader" })
+            .click();
+        const orderId = JSON.parse((await posted(page))[0]).orderId as string;
+        const other = await http.post(
+            `/api/v1/orders/${orderId}/pay-mobile-reader`,
+            { data: { paymentId: "sandbox-first", deviceId: reader.id } },
+        );
+        expect(other.ok()).toBeTruthy();
+        await sendFromApp(page, {
+            type: "PAYMENT_RESULT",
+            orderId,
+            paymentId: "sandbox-second",
+        });
+        await expect(
+            page.getByText("Order is already paid with another payment"),
+        ).toBeVisible();
+        await expect(page.getByText(/sandbox-second/)).toBeVisible();
+        await expect(
+            page.getByRole("button", { name: /Retry confirmation/ }),
+        ).toHaveCount(0);
     });
 
     test("[MR-4] PAYMENT_FAILED shows the reason and Try again returns to the methods", async ({
