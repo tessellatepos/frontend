@@ -19,14 +19,16 @@
 #   e2e-ci.sh scratch-stop | down | dropdb
 #
 # Needs (see TESTING.md in the notes, and e2e/README of the repo): Node, pnpm, dependencies installed for the
-# frontend, backend, sdk and plugin-sdk, sdk and plugin-sdk built (lib/), the example plugins built (dist/),
-# Playwright's Chromium, and a Postgres and a Redis server.
+# frontend, backend, sdk and plugin-sdk, sdk and plugin-sdk built (lib/), Playwright's Chromium, and a Postgres
+# and a Redis server. Local all|wizard|journeys|main runs build the example plugins (dist/) with
+# NODE_ENV=production; under CI=true (or E2E_SKIP_PLUGIN_BUILD=1) they must already be built from current source.
 #
 # Environment (all optional; defaults assume the monorepo layout, this repo next to ../backend, ../sdk ...):
 #   E2E_BACKEND_DIR          backend checkout            (default <frontend>/../backend)
 #   E2E_SDK_DIR              sdk checkout                (default <frontend>/../sdk; only checked, built by the caller)
 #   E2E_PLUGIN_SDK_DIR       plugin-sdk checkout         (default <frontend>/../plugin-sdk; only checked)
 #   E2E_PLUGIN_EXAMPLE_DIR   example plugin checkout     (default <frontend>/../plugin; holds loyalty-sidebar and signin-example/)
+#   E2E_SKIP_PLUGIN_BUILD=1  skip rebuilding the example plugins locally (copy_plugin still rejects missing/stale dist/)
 #   E2E_PG_URL               Postgres server, no database part, e.g. postgresql://user:pass@localhost:5432
 #   E2E_REDIS_URL            Redis server, no db number, e.g. redis://localhost:6379
 #                            If either is unset the script starts throwaway docker containers for them
@@ -108,10 +110,50 @@ refuse_if_busy() { # <name> <port>: a port held by something we did not start
 
 # ---------------------------------------------------------------- plugins
 # The backend loads plugins from <its cwd>/plugins, so every backend gets its own cwd folder.
+plugin_rebuild_cmd() { # <source dir>
+  echo "NODE_ENV=production pnpm --dir \"$1\" run build"
+}
+# Returns 0 (stale) when dist/client.js or dist/index.js is missing, or any source/config file
+# outside node_modules, dist, .git and signin-example is newer than either built artifact.
+plugin_is_stale() { # <source dir>
+  local src=$1 f
+  [ -f "$src/dist/client.js" ] && [ -f "$src/dist/index.js" ] || return 0
+  for f in "$src/dist/client.js" "$src/dist/index.js"; do
+    if find "$src" \
+      \( -path "$src/node_modules" -o -path "$src/dist" -o -path "$src/.git" -o -path "$src/signin-example" \) -prune -o \
+      -type f \( -path "$src/src/*" -o -name "index.ts" -o -name "package.json" -o -name "vite.config.*" -o -name "tsconfig*.json" \) \
+      -newer "$f" -print -quit | grep -q .; then
+      return 0
+    fi
+  done
+  return 1
+}
+build_plugin() { # <name> <source dir>
+  local name=$1 src=$2
+  [ -d "$src" ] || { echo "E2E_PLUGIN_EXAMPLE_DIR is not set or $src does not exist" >&2; return 1; }
+  echo "building plugin $name ($src)"
+  NODE_ENV=production pnpm --dir "$src" run build >"$RUN/build-plugin-$name.log" 2>&1 || {
+    echo "plugin $name build failed, see $RUN/build-plugin-$name.log" >&2
+    echo "rebuild manually with: $(plugin_rebuild_cmd "$src")" >&2
+    return 1
+  }
+}
+build_plugins() {
+  # CI builds both example plugins before invoking e2e-ci.sh; don't build twice there.
+  [ "${CI:-}" = "true" ] && return 0
+  [ "${E2E_SKIP_PLUGIN_BUILD:-0}" = "1" ] && return 0
+  [ -n "$PLUGIN_EXAMPLE" ] || { echo "E2E_PLUGIN_EXAMPLE_DIR is not set or does not exist" >&2; return 1; }
+  build_plugin loyalty-sidebar "$PLUGIN_EXAMPLE" || return 1
+  build_plugin signin-example "$PLUGIN_EXAMPLE/signin-example" || return 1
+}
 copy_plugin() { # <cwd> <name> <source dir>
-  [ -n "${3%/signin-example}" ] || { echo "E2E_PLUGIN_EXAMPLE_DIR is not set or does not exist" >&2; return 1; }
-  [ -d "$3/dist" ] || { echo "plugin $2 is not built ($3/dist missing): build it first (see TESTING.md)" >&2; return 1; }
-  mkdir -p "$1/plugins/$2"; cp "$3/package.json" "$1/plugins/$2/"; rm -rf "$1/plugins/$2/dist"; cp -r "$3/dist" "$1/plugins/$2/"
+  local cwd=$1 name=$2 src=$3
+  [ -n "${src%/signin-example}" ] || { echo "E2E_PLUGIN_EXAMPLE_DIR is not set or does not exist" >&2; return 1; }
+  if plugin_is_stale "$src"; then
+    echo "plugin $name is missing or stale ($src/dist older than source): rebuild with: $(plugin_rebuild_cmd "$src")" >&2
+    return 1
+  fi
+  mkdir -p "$cwd/plugins/$name"; cp "$src/package.json" "$cwd/plugins/$name/"; rm -rf "$cwd/plugins/$name/dist"; cp -r "$src/dist" "$cwd/plugins/$name/"
 }
 prepare_cwd() { # <name> <plugin names...>
   local name=$1; shift; local cwd="$RUN/cwd-$name"
@@ -270,13 +312,14 @@ case "${1:-all}" in
     shift 2>/dev/null || true
     : >"$RUN/backend.log"
     rc=0
+    build_plugins || exit 1
     # Build the SPA before the dev server starts, so the build output does not trigger a page reload.
     if [ "${E2E_NGINX:-0}" = 1 ]; then build_spa || exit 1; fi
     for ph in wizard journeys main; do phase "$ph" "$@" || rc=1; done
     echo "=== e2e-ci: overall exit code $rc"
     down >/dev/null 2>&1
     exit $rc ;;
-  wizard|journeys|main) ph=$1; shift; phase "$ph" "$@"; exit $? ;;
+  wizard|journeys|main) ph=$1; shift; build_plugins || exit 1; phase "$ph" "$@"; exit $? ;;
   restart-backend)
     ph=$(cat "$RUN/mode") || exit 1
     # shellcheck disable=SC2046
