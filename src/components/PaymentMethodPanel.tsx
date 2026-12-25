@@ -76,10 +76,16 @@ function OrderPayment({ order, onPaid: notifyPaid }: Props) {
     const approval = useRef<string | null>(null);
     const finished = useRef(false);
     const confirming = useRef(false);
-    const postedConfirmation = useRef(false);
     const [review, setReview] = useState<
-        "conflict" | "late" | "confirming" | "retry" | "unknown" | null
+        | "conflict"
+        | "late"
+        | "confirming"
+        | "retry"
+        | "refused"
+        | "unknown"
+        | null
     >(null);
+    const [refusal, setRefusal] = useState("");
     const [paymentIds, setPaymentIds] = useState<string[]>([]);
     const onPaid = useCallback<Props["onPaid"]>(
         (paid, method, ...details) => {
@@ -308,46 +314,31 @@ function OrderPayment({ order, onPaid: notifyPaid }: Props) {
     }
 
     const confirmReader = useCallback(
-        async (paymentId: string, retry = false) => {
+        async (paymentId: string) => {
             if (confirming.current || finished.current) return;
             confirming.current = true;
             setReview("confirming");
-            const path = `/api/v1/orders/${order.id}`;
             try {
-                // A lost response can mean that the POST already completed. Local
-                // rejects a repeat and Square would emit completion events again.
-                if (retry) {
-                    const current = await apiFetch(path);
-                    if (!current.ok) throw new Error("Could not check order");
-                    const existing: Order = await current.json();
-                    if (existing.state === "COMPLETED") {
-                        const card =
-                            existing.tenders?.length === 1 &&
-                            existing.tenders[0];
-                        if (
-                            !card ||
-                            card.type !== "CARD" ||
-                            (card.paymentId
-                                ? card.paymentId !== paymentId
-                                : !postedConfirmation.current)
-                        ) {
-                            setReview("conflict");
-                            finished.current = true;
-                            return;
-                        }
-                        onPaid(existing, "MOBILE_READER");
-                        return;
-                    }
-                    if (existing.state !== "OPEN")
-                        throw new Error("Order is not open");
+                // The backend answers a repeat of the same payment with the
+                // recorded order, so a retry sends the same request again.
+                const response = await apiFetch(
+                    `/api/v1/orders/${order.id}/pay-mobile-reader`,
+                    {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: jsonBody({ paymentId, deviceId }),
+                    },
+                );
+                if (response.status === 409) {
+                    // Another payment or a cancellation: repeating cannot help.
+                    const body: { message?: string } = await response
+                        .json()
+                        .catch(() => ({}));
+                    finished.current = true;
+                    setRefusal(body.message ?? "Reader payment was refused");
+                    setReview("refused");
+                    return;
                 }
-                if (finished.current) return;
-                postedConfirmation.current = true;
-                const response = await apiFetch(path + "/pay-mobile-reader", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: jsonBody({ paymentId, deviceId }),
-                });
                 if (!response.ok)
                     throw new Error(
                         `Reader confirmation returned ${response.status}`,
@@ -479,7 +470,8 @@ function OrderPayment({ order, onPaid: notifyPaid }: Props) {
     }
     if (review) {
         const multiple = paymentIds.length > 1;
-        const conflict = review === "conflict" || multiple;
+        const conflict =
+            review === "conflict" || review === "refused" || multiple;
         return (
             <div className="flex flex-col gap-2">
                 <p
@@ -487,13 +479,15 @@ function OrderPayment({ order, onPaid: notifyPaid }: Props) {
                     className="font-medium">
                     {multiple
                         ? "Multiple reader approvals"
-                        : conflict
-                          ? "Another payment was recorded. Reconcile both payments."
-                          : review === "late"
-                            ? "Late reader approval"
-                            : review === "retry"
-                              ? "Could not confirm reader payment"
-                              : "Confirming reader payment…"}
+                        : review === "refused"
+                          ? refusal
+                          : conflict
+                            ? "Another payment was recorded. Reconcile both payments."
+                            : review === "late"
+                              ? "Late reader approval"
+                              : review === "retry"
+                                ? "Could not confirm reader payment"
+                                : "Confirming reader payment…"}
                 </p>
                 <p>Payment ID: {paymentIds.join(", ")}</p>
                 {review === "confirming" && !multiple ? (
@@ -512,7 +506,7 @@ function OrderPayment({ order, onPaid: notifyPaid }: Props) {
                                     stage === "terminal-waiting"
                                 }
                                 onClick={() =>
-                                    void confirmReader(paymentIds[0], true)
+                                    void confirmReader(paymentIds[0])
                                 }>
                                 {review === "retry"
                                     ? "Retry confirmation"

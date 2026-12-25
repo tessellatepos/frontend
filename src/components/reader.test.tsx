@@ -17,8 +17,12 @@ const order = {
     id: tx.start.orderId,
     totalMoney: { amount: 500n, currency: "USD" },
 } as Order;
-async function setup(target: Window | Document, drop = false) {
+// Scripted replies to the confirmation POST, in order. Once they run out the
+// backend records the payment and answers 200.
+type Reply = Response | Error;
+async function setup(target: Window | Document, replies: Reply[] = []) {
     const starts: unknown[] = [],
+        requests: string[] = [],
         confirmations: string[] = [],
         receipts: string[] = [];
     const user = userEvent.setup();
@@ -30,13 +34,14 @@ async function setup(target: Window | Document, drop = false) {
         },
     });
     globalThis.fetch = (async (url, init) => {
+        requests.push(`${init?.method ?? "GET"} ${String(url)}`);
         if (String(url).endsWith("/tenders"))
             return Response.json({ tenders: [] });
-        if (!confirmations.length && !init?.method)
-            return Response.json({ id: order.id, state: "OPEN" });
         if (String(url).endsWith("/pay-mobile-reader")) {
             confirmations.push(JSON.parse(String(init?.body)).paymentId);
-            if (drop) throw new Error("lost response");
+            const reply = replies.shift();
+            if (reply instanceof Error) throw reply;
+            if (reply) return reply;
         }
         return Response.json({
             id: order.id,
@@ -66,7 +71,16 @@ async function setup(target: Window | Document, drop = false) {
     };
     await click("Card — Mobile Reader");
     assert.deepEqual(starts, [tx.start]);
-    return { starts, confirmations, receipts, click, send, view, paid };
+    return {
+        starts,
+        requests,
+        confirmations,
+        receipts,
+        click,
+        send,
+        view,
+        paid,
+    };
 }
 
 for (const target of [window, document]) {
@@ -106,16 +120,24 @@ it("holds cash until the cashier reconciles a late approval", async () => {
     assert.deepEqual(confirmations, tx.confirmations);
 });
 
-it("recovers a dropped response without charging or confirming twice", async () => {
-    const { send, click, starts, confirmations, receipts } = await setup(
-        document,
-        true,
-    );
+it("repeats the confirmation after a lost response without reading the order", async () => {
+    const { send, click, starts, requests, confirmations, receipts } =
+        await setup(document, [new Error("lost response")]);
     await send(tx.approval);
     assert.ok(!screen.queryByText("Try again"));
     await click("Retry confirmation");
     await waitFor(() => assert.deepEqual(receipts, tx.receipts));
-    assert.deepEqual(confirmations, tx.confirmations);
+    assert.deepEqual(confirmations, [
+        tx.approval.paymentId,
+        tx.approval.paymentId,
+    ]);
+    assert.ok(
+        requests.every(
+            (request) =>
+                request.startsWith("POST") || request.endsWith("/tenders"),
+        ),
+        requests.join("\n"),
+    );
     assert.equal(starts.length, 1);
 });
 
@@ -140,19 +162,17 @@ it("stops listening when the order changes", async () => {
     assert.deepEqual(confirmations, []);
 });
 
-it("retries the same ID only when the first request never reached the order", async () => {
+it("retries when Square has not completed the order yet", async () => {
     const { send, click, starts, confirmations, receipts } = await setup(
         window,
-        true,
+        [
+            Response.json(
+                { message: "Square has not completed the order" },
+                { status: 400 },
+            ),
+        ],
     );
     await send(tx.approval);
-    globalThis.fetch = (async (url, init) => {
-        if (String(url).endsWith("/pay-mobile-reader")) {
-            confirmations.push(JSON.parse(String(init?.body)).paymentId);
-            return Response.json({ id: order.id, state: "COMPLETED" });
-        }
-        return Response.json({ id: order.id, state: "OPEN" });
-    }) as typeof fetch;
     await click("Retry confirmation");
     await waitFor(() => assert.deepEqual(receipts, tx.receipts));
     assert.deepEqual(confirmations, [
@@ -161,6 +181,35 @@ it("retries the same ID only when the first request never reached the order", as
     ]);
     assert.equal(starts.length, 1);
 });
+
+it("keeps the retry for a server error", async () => {
+    const { send, click, receipts } = await setup(window, [
+        Response.json({ message: "Failed" }, { status: 502 }),
+    ]);
+    await send(tx.approval);
+    await click("Retry confirmation");
+    await waitFor(() => assert.deepEqual(receipts, tx.receipts));
+});
+
+for (const message of [
+    "Order is already paid with another payment",
+    "Order is canceled",
+]) {
+    it(`shows "${message}" from a 409 without offering a retry`, async () => {
+        const { send, confirmations, receipts } = await setup(window, [
+            Response.json({ message }, { status: 409 }),
+        ]);
+        await send(tx.approval);
+        await waitFor(() => screen.getByText(message));
+        screen.getByText(/sq-pay-retry/);
+        screen.getByText(/Do not charge again/);
+        assert.ok(!screen.queryByText("Retry confirmation"));
+        assert.ok(!screen.queryByText("Confirm reader payment"));
+        assert.ok(!screen.queryByText(/Another payment was recorded/));
+        assert.deepEqual(confirmations, tx.confirmations);
+        assert.deepEqual(receipts, []);
+    });
+}
 
 it("blocks a competing terminal completion and keeps the reader ID visible", async () => {
     const { send, click, receipts, confirmations } = await setup(window);
