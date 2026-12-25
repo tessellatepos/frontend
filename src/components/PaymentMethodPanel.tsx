@@ -59,7 +59,42 @@ function jsonBody(body: unknown) {
     );
 }
 
-export default function PaymentMethodPanel({ order, onPaid }: Props) {
+export default function PaymentMethodPanel(props: Props) {
+    return (
+        <OrderPayment
+            key={props.order.id}
+            {...props}
+        />
+    );
+}
+
+function OrderPayment({ order, onPaid: notifyPaid }: Props) {
+    const listening = useRef(false);
+    // After checking Square, a new reader attempt and a late result can
+    // share an order ID. Keep both visible for reconciliation.
+    const checkedUnknown = useRef(false);
+    const approval = useRef<string | null>(null);
+    const finished = useRef(false);
+    const confirming = useRef(false);
+    const postedConfirmation = useRef(false);
+    const [review, setReview] = useState<
+        "conflict" | "late" | "confirming" | "retry" | "unknown" | null
+    >(null);
+    const [paymentIds, setPaymentIds] = useState<string[]>([]);
+    const onPaid = useCallback<Props["onPaid"]>(
+        (paid, method, ...details) => {
+            if (finished.current) return;
+            if (approval.current && method !== "MOBILE_READER") {
+                setReview("conflict");
+                finished.current = true;
+                return;
+            }
+            finished.current = true;
+            notifyPaid(paid, method, ...details);
+        },
+        [notifyPaid],
+    );
+
     const [stage, setStage] = useState<Stage>("select");
     const [amountTendered, setAmountTendered] = useState<string>("");
     const [submitting, setSubmitting] = useState<boolean>(false);
@@ -85,7 +120,9 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
     const totalCents = toBigIntAmount(order.totalMoney?.amount);
 
     useEffect(() => {
+        finished.current = false;
         return () => {
+            finished.current = true;
             if (pollTimeoutRef.current) clearTimeout(pollTimeoutRef.current);
         };
     }, []);
@@ -128,7 +165,7 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
     // paid; rejects with the plugin's reason (a decline) or a mapped message.
     const submitTender = useCallback(
         async (tender: PluginTender, input?: unknown) => {
-            if (authorizingRef.current) {
+            if (authorizingRef.current || approval.current) {
                 throw new Error("A payment is already being authorized");
             }
             authorizingRef.current = true;
@@ -164,6 +201,7 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
     );
 
     async function submitCashPayment() {
+        if (approval.current) return;
         setSubmitting(true);
         setErrorMessage("");
         try {
@@ -235,6 +273,7 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
     }
 
     async function startTerminalCheckout() {
+        if (approval.current) return;
         setStage("terminal-waiting");
         setErrorMessage("");
         try {
@@ -268,38 +307,66 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
         }
     }
 
-    // Listen for PAYMENT_RESULT from the mobile app's WebView bridge after
-    // it completes a card charge on the Square Reader. The mobile app posts
-    // the result back via ReactNativeWebView.postMessage (see HandlePayment.tsx).
-    useEffect(() => {
-        if (stage !== "mobile-waiting") return;
-
-        async function confirmMobileReaderPayment(paymentId: string) {
+    const confirmReader = useCallback(
+        async (paymentId: string, retry = false) => {
+            if (confirming.current || finished.current) return;
+            confirming.current = true;
+            setReview("confirming");
+            const path = `/api/v1/orders/${order.id}`;
             try {
-                const response = await apiFetch(
-                    `/api/v1/orders/${order.id}/pay-mobile-reader`,
-                    {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: jsonBody({ paymentId, deviceId }),
-                    },
-                );
-                if (!response.ok) {
-                    setStage("mobile-failed");
-                    setErrorMessage(
-                        `Could not confirm reader payment (status ${response.status})`,
-                    );
-                    return;
+                // A lost response can mean that the POST already completed. Local
+                // rejects a repeat and Square would emit completion events again.
+                if (retry) {
+                    const current = await apiFetch(path);
+                    if (!current.ok) throw new Error("Could not check order");
+                    const existing: Order = await current.json();
+                    if (existing.state === "COMPLETED") {
+                        const card =
+                            existing.tenders?.length === 1 &&
+                            existing.tenders[0];
+                        if (
+                            !card ||
+                            card.type !== "CARD" ||
+                            (card.paymentId
+                                ? card.paymentId !== paymentId
+                                : !postedConfirmation.current)
+                        ) {
+                            setReview("conflict");
+                            finished.current = true;
+                            return;
+                        }
+                        onPaid(existing, "MOBILE_READER");
+                        return;
+                    }
+                    if (existing.state !== "OPEN")
+                        throw new Error("Order is not open");
                 }
-                const paidOrder: Order = await response.json();
-                onPaid(paidOrder ?? order, "MOBILE_READER");
+                if (finished.current) return;
+                postedConfirmation.current = true;
+                const response = await apiFetch(path + "/pay-mobile-reader", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: jsonBody({ paymentId, deviceId }),
+                });
+                if (!response.ok)
+                    throw new Error(
+                        `Reader confirmation returned ${response.status}`,
+                    );
+                const paid: Order = await response.json();
+                onPaid(paid, "MOBILE_READER");
             } catch (err) {
                 logger.error("Failed to confirm mobile reader payment", err);
-                setStage("mobile-failed");
-                setErrorMessage("Could not confirm reader payment");
+                if (!finished.current) setReview("retry");
+            } finally {
+                confirming.current = false;
             }
-        }
+        },
+        [order.id, deviceId, onPaid],
+    );
 
+    // 0.0.3 retries in the native sheet. Keep accepting approvals even
+    // while the cashier is choosing another method after a decline.
+    useEffect(() => {
         function handleBridgeMessage(event: MessageEvent) {
             const reply = parseBridgeReply(event, {
                 pageOrigin: window.location.origin,
@@ -309,10 +376,33 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
                 ),
                 orderId: order.id,
             });
-            if (!reply) return;
+            if (!reply || !listening.current || finished.current) return;
             if (reply.type === "PAYMENT_RESULT") {
-                void confirmMobileReaderPayment(reply.paymentId);
-            } else {
+                if (approval.current === reply.paymentId) return;
+                setPaymentIds((ids) =>
+                    ids.includes(reply.paymentId)
+                        ? ids
+                        : [...ids, reply.paymentId],
+                );
+                if (approval.current) {
+                    finished.current = true;
+                    setReview("late");
+                    return;
+                }
+                approval.current = reply.paymentId;
+                if (
+                    checkedUnknown.current ||
+                    stage === "cash" ||
+                    stage === "tender" ||
+                    stage === "terminal-waiting" ||
+                    stage === "terminal-failed"
+                ) {
+                    setReview("late");
+                    return;
+                }
+                void confirmReader(reply.paymentId);
+            } else if (!approval.current && stage === "mobile-waiting") {
+                if (reply.unknown) setReview("unknown");
                 setStage("mobile-failed");
                 setErrorMessage(reply.reason);
             }
@@ -332,9 +422,10 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
                 handleBridgeMessage as EventListener,
             );
         };
-    }, [stage, order, onPaid, deviceId]);
+    }, [stage, order.id, confirmReader]);
 
     function startMobileReaderPayment() {
+        if (approval.current) return;
         setStage("mobile-waiting");
         setErrorMessage("");
         const bridge = (
@@ -349,12 +440,88 @@ export default function PaymentMethodPanel({ order, onPaid }: Props) {
             );
             return;
         }
+        listening.current = true;
         bridge.postMessage(
             JSON.stringify({
                 type: "START_PAYMENT",
                 orderId: order.id,
                 amount: totalCents.toString(),
             }),
+        );
+    }
+
+    if (review === "unknown") {
+        return (
+            <div className="flex flex-col gap-3">
+                <p
+                    role="alert"
+                    className="font-medium">
+                    {errorMessage}
+                </p>
+                <p>
+                    Look for this order’s payment of $
+                    {convertCentsToDollars(totalCents)} in Square. Only continue
+                    if you find no charge.
+                </p>
+                <Button
+                    className="h-auto whitespace-normal"
+                    onClick={() => {
+                        if (approval.current) return;
+                        checkedUnknown.current = true;
+                        setErrorMessage("");
+                        setReview(null);
+                        setStage("select");
+                    }}>
+                    No charge in Square, choose another method
+                </Button>
+            </div>
+        );
+    }
+    if (review) {
+        const multiple = paymentIds.length > 1;
+        const conflict = review === "conflict" || multiple;
+        return (
+            <div className="flex flex-col gap-2">
+                <p
+                    role="alert"
+                    className="font-medium">
+                    {multiple
+                        ? "Multiple reader approvals"
+                        : conflict
+                          ? "Another payment was recorded. Reconcile both payments."
+                          : review === "late"
+                            ? "Late reader approval"
+                            : review === "retry"
+                              ? "Could not confirm reader payment"
+                              : "Confirming reader payment…"}
+                </p>
+                <p>Payment ID: {paymentIds.join(", ")}</p>
+                {review === "confirming" && !multiple ? (
+                    <Spinner />
+                ) : (
+                    <>
+                        <p>
+                            Do not charge again. Check Square and any other
+                            payment before continuing.
+                        </p>
+                        {!conflict && (
+                            <Button
+                                disabled={
+                                    submitting ||
+                                    authorizing ||
+                                    stage === "terminal-waiting"
+                                }
+                                onClick={() =>
+                                    void confirmReader(paymentIds[0], true)
+                                }>
+                                {review === "retry"
+                                    ? "Retry confirmation"
+                                    : "Confirm reader payment"}
+                            </Button>
+                        )}
+                    </>
+                )}
+            </div>
         );
     }
 
