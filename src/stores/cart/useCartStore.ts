@@ -18,39 +18,27 @@ interface CartState {
     clearCart: () => void;
 }
 
-export const useCartStore = create<CartState>((set, get) => ({
+/**
+ * Publishes a changed copy of the cart. A cart that has been published is never
+ * changed afterwards, so a state saved earlier, or compared by reference,
+ * still shows what the cart held then.
+ */
+function change(edit: (cart: Cart) => void) {
+    return (state: CartState) => {
+        const next = state.cart.clone();
+        edit(next);
+        return { cart: next };
+    };
+}
+
+export const useCartStore = create<CartState>((set) => ({
     cart: new Cart(),
     customer: null,
     setCustomer: (customer) => set({ customer }),
-    addQuantity: (item) => {
-        get().cart.addQuantity(item);
-        set((state) => ({
-            cart: Object.assign(Object.create(Cart.prototype), state.cart),
-        }));
-    },
-    removeQuantity: (item) => {
-        get().cart.removeQuantity(item);
-        set((state) => ({
-            cart: Object.assign(Object.create(Cart.prototype), state.cart),
-        }));
-    },
-    removeItem: (item) => {
-        get().cart.removeItem(item);
-        set((state) => ({
-            cart: Object.assign(Object.create(Cart.prototype), state.cart),
-        }));
-    },
-    setItemPrice: (item, priceMoney) => {
-        get().cart.setItemPrice(item, priceMoney);
-        set((state) => ({
-            cart: Object.assign(Object.create(Cart.prototype), state.cart),
-        }));
-    },
-    clearCart: () => {
-        get().cart.clearCart();
-        set((state) => ({
-            cart: Object.assign(Object.create(Cart.prototype), state.cart),
-            customer: null,
-        }));
-    },
+    addQuantity: (item) => set(change((cart) => cart.addQuantity(item))),
+    removeQuantity: (item) => set(change((cart) => cart.removeQuantity(item))),
+    removeItem: (item) => set(change((cart) => cart.removeItem(item))),
+    setItemPrice: (item, priceMoney) =>
+        set(change((cart) => cart.setItemPrice(item, priceMoney))),
+    clearCart: () => set({ cart: new Cart(), customer: null }),
 }));

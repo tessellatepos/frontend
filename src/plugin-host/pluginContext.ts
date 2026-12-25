@@ -8,7 +8,14 @@ import type {
 import type { PluginApiClient, PluginContext } from "@tessellatepos/plugin-sdk";
 
 export interface PluginContextInputs {
+    /** The cart as of this render. */
     cart: Cart;
+    /**
+     * Returns the current cart. The cart is replaced on every change, so a
+     * plugin that keeps its context across an await must read through this
+     * each time, not through the `cart` it was handed. Defaults to `cart`.
+     */
+    getCart?: () => Cart;
     addQuantity: (item: CartItem) => void;
     removeQuantity: (item: CartItem) => void;
     removeItem: (item: CartItem) => void;
@@ -27,11 +34,11 @@ export interface PluginContextInputs {
 
 /** Assembles the PluginContext a plugin component receives. */
 export function buildPluginContext(inputs: PluginContextInputs): PluginContext {
-    const { cart } = inputs;
+    const current = () => inputs.getCart?.() ?? inputs.cart;
     return {
         cart: {
-            getItems: () => cart.getItems(),
-            getTotal: () => cart.getTotal(),
+            getItems: () => current().getItems(),
+            getTotal: () => current().getTotal(),
             addQuantity: inputs.addQuantity,
             removeQuantity: inputs.removeQuantity,
             removeItem: inputs.removeItem,

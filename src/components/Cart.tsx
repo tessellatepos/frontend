@@ -1,7 +1,7 @@
 import CartItem from "@/components/CartItem";
 import { Button } from "@/components/ui/button";
 import type { CartItem as CartItemType } from "@tessellatepos/sdk";
-import { convertCentsToDollars } from "@tessellatepos/sdk";
+import { convertCentsToDollars, getCartLineKey } from "@tessellatepos/sdk";
 import { useNavigate } from "react-router";
 import { PluginUIMountPoint } from "@tessellatepos/plugin-sdk";
 import { useCartStore } from "@/stores/cart/useCartStore.ts";
@@ -22,7 +22,7 @@ export default function Cart() {
                 <div className="space-y-1">
                     {cart.getItems().map((item: CartItemType) => (
                         <div
-                            key={item.itemId ?? item.name}
+                            key={getCartLineKey(item)}
                             className="w-full">
                             <CartItem item={item} />
                         </div>
