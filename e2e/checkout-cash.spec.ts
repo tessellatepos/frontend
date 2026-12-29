@@ -283,7 +283,7 @@ test.describe("checkout: cash", () => {
         await expect(page).toHaveURL(/\/storefront\/cart$/);
     });
 
-    test("[CASH-4] an empty amount cannot be confirmed", async ({
+    test("[CASH-4] an empty or unreadable amount cannot be confirmed", async ({
         page,
         till,
     }) => {
@@ -293,10 +293,13 @@ test.describe("checkout: cash", () => {
         const confirm = dialog.getByRole("button", { name: "Confirm" });
         await expect(confirm).toBeDisabled();
         const input = dialog.getByPlaceholder("Amount tendered");
-        // type=number refuses letters, so the value stays empty.
-        await input.pressSequentially("abc");
-        await expect(input).toHaveValue("");
-        await expect(confirm).toBeDisabled();
+        for (const typed of ["abc", "10,50"]) {
+            await input.fill("");
+            await input.pressSequentially(typed);
+            await expect(input).toHaveValue(typed);
+            await expect(dialog).toContainText("Enter dollars and cents");
+            await expect(confirm).toBeDisabled();
+        }
         await input.fill("2");
         await input.fill("");
         await expect(confirm).toBeDisabled();
