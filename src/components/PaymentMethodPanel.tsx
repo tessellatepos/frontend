@@ -128,7 +128,10 @@ function OrderPayment({ order, onPaid: notifyPaid }: Props) {
     const tenderMounts = usePluginMounts(PluginUIMountPoint.TENDER);
 
     const totalCents = toBigIntAmount(order.totalMoney?.amount);
-    const tenderedCents = convertDollarsToCents(amountTendered);
+    // ".5" and "12." are what people type on the way to an amount.
+    const tenderedCents = convertDollarsToCents(
+        amountTendered.trim().replace(/\.$/, "").replace(/^\./, "0."),
+    );
 
     useEffect(() => {
         finished.current = false;
@@ -645,9 +648,10 @@ function OrderPayment({ order, onPaid: notifyPaid }: Props) {
                             Total due: ${convertCentsToDollars(totalCents)}
                         </DialogDescription>
                     </DialogHeader>
+                    {/* Text, because a number input drops a typed comma and
+                        turns 10,50 into 1050. */}
                     <Input
-                        type="number"
-                        step="0.01"
+                        inputMode="decimal"
                         placeholder="Amount tendered"
                         value={amountTendered}
                         onChange={(e) => setAmountTendered(e.target.value)}

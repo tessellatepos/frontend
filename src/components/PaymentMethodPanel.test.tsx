@@ -2,13 +2,7 @@ import { afterEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { useState } from "react";
 import { MemoryRouter } from "react-router";
-import {
-    cleanup,
-    fireEvent,
-    render,
-    screen,
-    waitFor,
-} from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Order } from "@tessellatepos/sdk";
 import { PluginUIMountPoint } from "@tessellatepos/plugin-sdk";
@@ -398,10 +392,24 @@ describe("PaymentMethodPanel cash", () => {
         await waitFor(() => assert.deepEqual(till.change, [null]));
     });
 
-    for (const amount of ["10.005", "1e3", "-10"]) {
+    for (const [typed, cents] of [
+        [".50", "50"],
+        ["12.", "1200"],
+    ]) {
+        it(`reads ${typed} as ${cents} cents`, async () => {
+            const till = await openCash(50n);
+            await till.user.type(till.input, typed);
+            await till.user.click(till.confirm());
+            await waitFor(() =>
+                assert.deepEqual(till.sent, [{ amountTendered: cents }]),
+            );
+        });
+    }
+
+    for (const amount of ["10,50", "1,000.00", "10.005", "1e3", "-10", "."]) {
         it(`refuses ${amount}`, async () => {
             const till = await openCash(500n);
-            fireEvent.change(till.input, { target: { value: amount } });
+            await till.user.type(till.input, amount);
             assert.ok(screen.getByText("Enter dollars and cents, like 12.50"));
             assert.equal(till.confirm().disabled, true);
             assert.equal(screen.queryByText(/Change due/), null);
