@@ -1,7 +1,7 @@
 import { apiFetch } from "@/utils/apiFetch.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Logger } from "tslog";
-import type { Order } from "@tessellatepos/sdk";
+import type { Money, Order } from "@tessellatepos/sdk";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -13,7 +13,11 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
-import { convertCentsToDollars, toBigIntAmount } from "@tessellatepos/sdk";
+import {
+    convertCentsToDollars,
+    convertDollarsToCents,
+    toBigIntAmount,
+} from "@tessellatepos/sdk";
 import type { PaymentMethod } from "@/stores/order/useOrdersStore.ts";
 import { useSettingsStore } from "@/stores/settings/useSettingsStore.ts";
 import { PluginUIMountPoint } from "@tessellatepos/plugin-sdk";
@@ -124,6 +128,7 @@ function OrderPayment({ order, onPaid: notifyPaid }: Props) {
     const tenderMounts = usePluginMounts(PluginUIMountPoint.TENDER);
 
     const totalCents = toBigIntAmount(order.totalMoney?.amount);
+    const tenderedCents = convertDollarsToCents(amountTendered);
 
     useEffect(() => {
         finished.current = false;
@@ -208,17 +213,10 @@ function OrderPayment({ order, onPaid: notifyPaid }: Props) {
 
     async function submitCashPayment() {
         if (approval.current) return;
+        if (tenderedCents === null) return;
         setSubmitting(true);
         setErrorMessage("");
         try {
-            const tenderedDollars = parseFloat(amountTendered);
-            if (!Number.isFinite(tenderedDollars)) {
-                setErrorMessage("Enter a valid amount");
-                setSubmitting(false);
-                return;
-            }
-            const tenderedCents = BigInt(Math.round(tenderedDollars * 100));
-
             const response = await apiFetch(
                 `/api/v1/orders/${order.id}/pay-cash`,
                 {
@@ -236,10 +234,16 @@ function OrderPayment({ order, onPaid: notifyPaid }: Props) {
                 return;
             }
 
-            // pay-cash answers { order, changeDue }
-            const body: { order?: Order } = await response.json();
-            const changeDueCents = tenderedCents - totalCents;
-            onPaid(body.order ?? order, "CASH", changeDueCents);
+            // The receipt shows the change that was recorded, so none is
+            // guessed when the backend sends none.
+            const body: { order?: Order; changeDue?: Money } =
+                await response.json();
+            const change = body.changeDue?.amount;
+            onPaid(
+                body.order ?? order,
+                "CASH",
+                change == null ? null : toBigIntAmount(change),
+            );
         } catch (err) {
             logger.error("Cash payment failed", err);
             setErrorMessage("Cash payment failed — check backend logs");
@@ -627,10 +631,6 @@ function OrderPayment({ order, onPaid: notifyPaid }: Props) {
     }
 
     if (stage === "cash") {
-        const parsedTendered = parseFloat(amountTendered);
-        const tenderedCents = Number.isFinite(parsedTendered)
-            ? BigInt(Math.round(parsedTendered * 100))
-            : null;
         const changeCents =
             tenderedCents !== null ? tenderedCents - totalCents : null;
 
@@ -654,6 +654,11 @@ function OrderPayment({ order, onPaid: notifyPaid }: Props) {
                     />
                     {changeCents !== null && changeCents >= 0n && (
                         <p>Change due: ${convertCentsToDollars(changeCents)}</p>
+                    )}
+                    {amountTendered !== "" && tenderedCents === null && (
+                        <p className="text-destructive text-sm">
+                            Enter dollars and cents, like 12.50
+                        </p>
                     )}
                     {errorMessage && (
                         <p className="text-destructive text-sm">

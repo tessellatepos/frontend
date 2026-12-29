@@ -2,7 +2,13 @@ import { afterEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { useState } from "react";
 import { MemoryRouter } from "react-router";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+    cleanup,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Order } from "@tessellatepos/sdk";
 import { PluginUIMountPoint } from "@tessellatepos/plugin-sdk";
@@ -308,4 +314,97 @@ describe("PaymentMethodPanel plugin tenders", () => {
         );
         await waitFor(() => assert.equal(recordedLabel, "House tab"));
     });
+});
+
+describe("PaymentMethodPanel cash", () => {
+    /** Opens the cash dialog; `changeDue` is what the backend answers. */
+    async function openCash(total: bigint, changeDue?: unknown) {
+        const user = userEvent.setup();
+        const sent: unknown[] = [];
+        const change: Array<bigint | null | undefined> = [];
+        useSettingsStore.setState({ deviceId: "d1", deviceType: "LOCAL" });
+        globalThis.fetch = (async (input, init) => {
+            if (!String(input).endsWith("/pay-cash")) {
+                return new Response("{}", { status: 404 });
+            }
+            sent.push(JSON.parse(String(init?.body)));
+            return new Response(
+                JSON.stringify({ order: { id: "ord-1" }, changeDue }),
+                {
+                    status: 200,
+                    headers: { "Content-Type": "application/json" },
+                },
+            );
+        }) as typeof fetch;
+        render(
+            <MemoryRouter>
+                <PaymentMethodPanel
+                    order={
+                        {
+                            id: "ord-1",
+                            totalMoney: { amount: total, currency: "CAD" },
+                        } as Order
+                    }
+                    onPaid={(_order, _method, changeDueCents) =>
+                        change.push(changeDueCents)
+                    }
+                />
+            </MemoryRouter>,
+        );
+        await user.click(screen.getByRole("button", { name: "Cash" }));
+        const input = screen.getByPlaceholderText("Amount tendered");
+        const confirm = () =>
+            screen.getByRole<HTMLButtonElement>("button", { name: "Confirm" });
+        return { user, sent, change, input, confirm };
+    }
+
+    it("takes the exact amount with no change", async () => {
+        const till = await openCash(500n, { amount: "0", currency: "CAD" });
+        await till.user.type(till.input, "5");
+        assert.ok(screen.getByText("Change due: $0.00"));
+        await till.user.click(till.confirm());
+        await waitFor(() => assert.deepEqual(till.change, [0n]));
+        assert.deepEqual(till.sent, [{ amountTendered: "500" }]);
+    });
+
+    it("does not let a short payment through", async () => {
+        const till = await openCash(500n);
+        await till.user.type(till.input, "4.99");
+        assert.equal(till.confirm().disabled, true);
+        assert.equal(screen.queryByText(/Change due/), null);
+        assert.deepEqual(till.sent, []);
+    });
+
+    it("keeps every cent of an amount too large for floating point", async () => {
+        const till = await openCash(500n, { amount: "0", currency: "CAD" });
+        await till.user.type(till.input, "90071992547409.93");
+        await till.user.click(till.confirm());
+        await waitFor(() => assert.equal(till.sent.length, 1));
+        assert.deepEqual(till.sent, [{ amountTendered: "9007199254740993" }]);
+    });
+
+    it("reports the change the backend recorded, not the previewed one", async () => {
+        const till = await openCash(500n, { amount: "495", currency: "CAD" });
+        await till.user.type(till.input, "10");
+        assert.ok(screen.getByText("Change due: $5.00"));
+        await till.user.click(till.confirm());
+        await waitFor(() => assert.deepEqual(till.change, [495n]));
+    });
+
+    it("reports no change when the backend sends none", async () => {
+        const till = await openCash(500n);
+        await till.user.type(till.input, "10");
+        await till.user.click(till.confirm());
+        await waitFor(() => assert.deepEqual(till.change, [null]));
+    });
+
+    for (const amount of ["10.005", "1e3", "-10"]) {
+        it(`refuses ${amount}`, async () => {
+            const till = await openCash(500n);
+            fireEvent.change(till.input, { target: { value: amount } });
+            assert.ok(screen.getByText("Enter dollars and cents, like 12.50"));
+            assert.equal(till.confirm().disabled, true);
+            assert.equal(screen.queryByText(/Change due/), null);
+        });
+    }
 });
