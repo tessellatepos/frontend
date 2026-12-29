@@ -34,7 +34,7 @@ async function payCash(page: Page, tendered: string, expectedChange?: string) {
     const dialog = page.getByRole("dialog", { name: "Cash payment" });
     await expect(dialog).toBeVisible();
     await dialog
-        .getByRole("spinbutton", { name: "Amount tendered" })
+        .getByRole("textbox", { name: "Amount tendered" })
         .fill(tendered);
     if (expectedChange) {
         await expect(
