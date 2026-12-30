@@ -15,7 +15,7 @@ frontend and the backend.
 ## Run it with Docker
 
 Images are published to `ghcr.io/tessellatepos/frontend`. Use a version tag such
-as `0.0.3-alpha` for a store. `latest` is the newest release and `nightly` is
+as `0.0.4-alpha` for a store. `latest` is the newest release and `nightly` is
 the newest build of `main`.
 
 Run it on the same Docker network as the backend:
