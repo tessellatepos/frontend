@@ -30,11 +30,11 @@ importers:
         specifier: ^4.1.18
         version: 4.3.3(vite@7.3.7(@types/node@24.19.2)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.15))
       '@tessellatepos/plugin-sdk':
-        specifier: 0.0.3-alpha
-        version: 0.0.3-alpha(react@19.3.1)(typescript@5.9.3)(vite@7.3.7(@types/node@24.19.2)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.15))(zod@4.6.7)
+        specifier: 0.0.4-alpha
+        version: 0.0.4-alpha(react@19.3.1)(typescript@5.9.3)(vite@7.3.7(@types/node@24.19.2)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.15))(zod@4.6.7)
       '@tessellatepos/sdk':
-        specifier: 0.0.3-alpha
-        version: 0.0.3-alpha
+        specifier: 0.0.4-alpha
+        version: 0.0.4-alpha
       better-auth:
         specifier: ^1.7.2
         version: 1.7.14(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1689,8 +1689,8 @@ packages:
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
 
-  '@tessellatepos/plugin-sdk@0.0.3-alpha':
-    resolution: {integrity: sha512-Wk8sQHp9mfkqlmYCparMx9I8QrX41vdy4gTj9lVO5B0JYf5uK6MJgPDiLdTCWvLCDHUDPKEANurIwFc3i0MykQ==}
+  '@tessellatepos/plugin-sdk@0.0.4-alpha':
+    resolution: {integrity: sha512-WRLo4R/C8zusDQQsBR5C+nd1jjjJW2vPR6V2lm5JDDEeV8MLFd/6/gXpLNxTS6lJFvzKywo5qkH3pnZAMyNQIQ==}
     hasBin: true
     peerDependencies:
       react: ^19.2.0
@@ -1704,8 +1704,8 @@ packages:
       zod:
         optional: true
 
-  '@tessellatepos/sdk@0.0.3-alpha':
-    resolution: {integrity: sha512-lgbuajTvKLz4WOOPXA+7wV8FBCK6KVLPO+SWdmsXnjqtP8K07zLVzbN3Sx/T0LB5I8nDA3dr3+pu94bsXf6aYg==}
+  '@tessellatepos/sdk@0.0.4-alpha':
+    resolution: {integrity: sha512-WpDhnD2yZKIPQdbMg7nWWQ1JEaO/9MCeWjgZ+Wwe2L1On67nlNnZ9GW+qkVlvjw9cSnMRlLxGt8KPDRHUi02bQ==}
 
   '@testing-library/dom@10.4.2':
     resolution: {integrity: sha512-yzr2S9HyAIdhz2/6qHgbs665Q7PKVcDF05vsOlHPxG1mo36gKVesdYVeDLnXgfjJ03CrKRk08knc6+E/9m8v2Q==}
@@ -4997,9 +4997,9 @@ snapshots:
       tailwindcss: 4.3.3
       vite: 7.3.7(@types/node@24.19.2)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.15)
 
-  '@tessellatepos/plugin-sdk@0.0.3-alpha(react@19.3.1)(typescript@5.9.3)(vite@7.3.7(@types/node@24.19.2)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.15))(zod@4.6.7)':
+  '@tessellatepos/plugin-sdk@0.0.4-alpha(react@19.3.1)(typescript@5.9.3)(vite@7.3.7(@types/node@24.19.2)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.15))(zod@4.6.7)':
     dependencies:
-      '@tessellatepos/sdk': 0.0.3-alpha
+      '@tessellatepos/sdk': 0.0.4-alpha
       openapi-typescript: 7.13.0(typescript@5.9.3)
     optionalDependencies:
       react: 19.3.1
@@ -5008,7 +5008,7 @@ snapshots:
     transitivePeerDependencies:
       - typescript
 
-  '@tessellatepos/sdk@0.0.3-alpha': {}
+  '@tessellatepos/sdk@0.0.4-alpha': {}
 
   '@testing-library/dom@10.4.2':
     dependencies:
